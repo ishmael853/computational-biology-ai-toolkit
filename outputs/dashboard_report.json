@@ -1,0 +1,63 @@
+{
+    "dashboard_version": "1.0",
+    "evaluation_suite": "Integrated Scientific AI Evaluation",
+    "generated_at_utc": "2026-12-02T09:23:12.721231+00:00",
+    "metrics": {
+        "code_candidate_count": 3,
+        "reasoning_case_count": 3,
+        "mean_code_accuracy_percentage": 73.33,
+        "mean_reasoning_score_percentage": 64.33,
+        "candidates_with_combined_scores": 0,
+        "candidates_without_linked_reasoning": 3,
+        "total_error_occurrences": 4
+    },
+    "candidate_performance": [
+        {
+            "candidate": "Trusted reference implementation",
+            "code_score_percentage": 100.0,
+            "passed": 15,
+            "failed": 0
+        },
+        {
+            "candidate": "Simulated flawed AI candidate",
+            "code_score_percentage": 20.0,
+            "passed": 3,
+            "failed": 12
+        },
+        {
+            "candidate": "Simulated IUPAC-capable candidate",
+            "code_score_percentage": 100.0,
+            "passed": 15,
+            "failed": 0
+        }
+    ],
+    "reasoning_performance": [
+        {
+            "case_id": "RE001",
+            "title": "Correct interpretation of GC content",
+            "score_percentage": 96.0,
+            "quality_band": "excellent"
+        },
+        {
+            "case_id": "RE002",
+            "title": "Incorrect GC calculation",
+            "score_percentage": 39.0,
+            "quality_band": "poor"
+        },
+        {
+            "case_id": "RE003",
+            "title": "Incomplete experimental methodology",
+            "score_percentage": 58.0,
+            "quality_band": "poor"
+        }
+    ],
+    "error_category_counts": {
+        "incomplete_explanation": 1,
+        "incorrect_calculation": 1,
+        "reproducibility_issue": 1,
+        "unsupported_conclusion": 1
+    },
+    "evaluation_notice": "Code benchmark results measure performance on the supplied test dataset. Reasoning scores represent supplied rubric assessments and are not independently verified scientific judgments. Candidate-level combined scores are calculated only when reasoning cases are explicitly linked to candidates.",
+    "source_report": "C:\\Users\\ishma\\OneDrive\\Desktop\\computational-biology-ai-toolkit\\outputs\\integrated_evaluation_report.json",
+    "dashboard_image": "C:\\Users\\ishma\\OneDrive\\Desktop\\computational-biology-ai-toolkit\\outputs\\evaluation_dashboard.png"
+}
