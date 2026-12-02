@@ -1,0 +1,64 @@
+{
+    "evaluation_metadata": {
+        "candidate": "Simulated AI-generated GC calculator",
+        "evaluated_at_utc": "2026-12-02T07:18:59.495103+00:00",
+        "python_version": "3.14.10",
+        "evaluation_type": "DNA GC-content correctness"
+    },
+    "summary": {
+        "total_tests": 6,
+        "passed": 1,
+        "failed": 5,
+        "score_percentage": 16.67
+    },
+    "test_results": [
+        {
+            "test_name": "balanced_dna",
+            "category": "typical_input",
+            "passed": false,
+            "expected": 50.0,
+            "actual": 25.0,
+            "error": "Result does not match the reference value."
+        },
+        {
+            "test_name": "gc_rich_dna",
+            "category": "typical_input",
+            "passed": false,
+            "expected": 100.0,
+            "actual": 50.0,
+            "error": "Result does not match the reference value."
+        },
+        {
+            "test_name": "at_rich_dna",
+            "category": "typical_input",
+            "passed": true,
+            "expected": 0.0,
+            "actual": 0.0,
+            "error": null
+        },
+        {
+            "test_name": "lowercase_dna",
+            "category": "input_normalization",
+            "passed": false,
+            "expected": 50.0,
+            "actual": 25.0,
+            "error": "Result does not match the reference value."
+        },
+        {
+            "test_name": "invalid_nucleotide",
+            "category": "input_validation",
+            "passed": false,
+            "expected": "ValueError",
+            "actual": 25.0,
+            "error": "Expected an exception, but the candidate returned a value."
+        },
+        {
+            "test_name": "empty_sequence",
+            "category": "input_validation",
+            "passed": false,
+            "expected": "ValueError",
+            "actual": "ZeroDivisionError",
+            "error": "Expected ValueError, but received ZeroDivisionError: division by zero"
+        }
+    ]
+}
