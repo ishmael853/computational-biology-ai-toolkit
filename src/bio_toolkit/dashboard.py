@@ -1,8 +1,9 @@
-﻿import json
-from datetime import datetime, timezone
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
@@ -25,9 +26,7 @@ def validate_integrated_report(report):
     missing = required - set(report)
 
     if missing:
-        raise ValueError(
-            f"Integrated report is missing: {', '.join(sorted(missing))}"
-        )
+        raise ValueError(f"Integrated report is missing: {', '.join(sorted(missing))}")
 
     if not isinstance(report["candidate_results"], list):
         raise ValueError("Candidate results must be a list.")
@@ -56,9 +55,7 @@ def validate_integrated_report(report):
             or isinstance(score, bool)
             or not 0 <= score <= 100
         ):
-            raise ValueError(
-                "Reasoning assessment scores must be between 0 and 100."
-            )
+            raise ValueError("Reasoning assessment scores must be between 0 and 100.")
 
     error_counts = report["error_analysis"].get("error_category_counts")
 
@@ -87,32 +84,22 @@ def build_dashboard_summary(report):
     assessments = report["reasoning_assessments"]
     error_analysis = report["error_analysis"]
 
-    code_scores = [
-        candidate["code_score_percentage"]
-        for candidate in candidates
-    ]
+    code_scores = [candidate["code_score_percentage"] for candidate in candidates]
 
     reasoning_scores = [
-        assessment["reasoning_score_percentage"]
-        for assessment in assessments
+        assessment["reasoning_score_percentage"] for assessment in assessments
     ]
 
-    mean_code_score = (
-        sum(code_scores) / len(code_scores)
-        if code_scores else 0.0
-    )
+    mean_code_score = sum(code_scores) / len(code_scores) if code_scores else 0.0
 
     mean_reasoning_score = (
-        sum(reasoning_scores) / len(reasoning_scores)
-        if reasoning_scores else 0.0
+        sum(reasoning_scores) / len(reasoning_scores) if reasoning_scores else 0.0
     )
 
     return {
         "dashboard_version": "1.0",
-        "evaluation_suite": report.get(
-            "evaluation_suite", "Unknown evaluation suite"
-        ),
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "evaluation_suite": report.get("evaluation_suite", "Unknown evaluation suite"),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "metrics": {
             "code_candidate_count": len(candidates),
             "reasoning_case_count": len(assessments),
@@ -124,9 +111,7 @@ def build_dashboard_summary(report):
             "candidates_without_linked_reasoning": summary.get(
                 "candidates_without_linked_reasoning", len(candidates)
             ),
-            "total_error_occurrences": error_analysis.get(
-                "total_error_occurrences", 0
-            ),
+            "total_error_occurrences": error_analysis.get("total_error_occurrences", 0),
         },
         "candidate_performance": [
             {
@@ -170,14 +155,8 @@ def plot_evaluation_dashboard(report, output_path):
 
     # Panel 1: Code candidate performance
     ax = axes[0, 0]
-    candidate_names = [
-        item["candidate"].replace(" ", "\n", 2)
-        for item in candidates
-    ]
-    candidate_scores = [
-        item["code_score_percentage"]
-        for item in candidates
-    ]
+    candidate_names = [item["candidate"].replace(" ", "\n", 2) for item in candidates]
+    candidate_scores = [item["code_score_percentage"] for item in candidates]
 
     bars = ax.bar(candidate_names, candidate_scores)
     ax.set_title("Code Benchmark Accuracy")
@@ -196,13 +175,8 @@ def plot_evaluation_dashboard(report, output_path):
 
     # Panel 2: Scientific reasoning performance
     ax = axes[0, 1]
-    reasoning_labels = [
-        item["case_id"] for item in assessments
-    ]
-    reasoning_scores = [
-        item["reasoning_score_percentage"]
-        for item in assessments
-    ]
+    reasoning_labels = [item["case_id"] for item in assessments]
+    reasoning_scores = [item["reasoning_score_percentage"] for item in assessments]
 
     bars = ax.bar(reasoning_labels, reasoning_scores)
     ax.set_title("Scientific Reasoning Quality")
@@ -240,8 +214,11 @@ def plot_evaluation_dashboard(report, output_path):
             )
     else:
         ax.text(
-            0.5, 0.5, "No reasoning errors recorded",
-            ha="center", va="center",
+            0.5,
+            0.5,
+            "No reasoning errors recorded",
+            ha="center",
+            va="center",
         )
         ax.set_title("Scientific Reasoning Error Distribution")
         ax.set_axis_off()

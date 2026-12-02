@@ -1,6 +1,5 @@
-﻿import json
+import json
 from pathlib import Path
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASET_PATH = PROJECT_ROOT / "data" / "evaluation_dataset.json"
@@ -48,23 +47,17 @@ def load_evaluation_dataset():
         identifiers.add(case["id"])
 
         if case["difficulty"] not in VALID_DIFFICULTIES:
-            raise ValueError(
-                f"Invalid difficulty level in {case['id']}."
-            )
+            raise ValueError(f"Invalid difficulty level in {case['id']}.")
 
         has_expected = "expected" in case
         has_exception = "expected_exception" in case
 
         if has_expected == has_exception:
-            raise ValueError(
-                f"{case['id']} must contain exactly one expected outcome."
-            )
+            raise ValueError(f"{case['id']} must contain exactly one expected outcome.")
 
         if has_exception and (
             case["expected_exception"] not in VALID_EXPECTED_EXCEPTIONS
         ):
-            raise ValueError(
-                f"Unsupported expected exception in {case['id']}."
-            )
+            raise ValueError(f"Unsupported expected exception in {case['id']}.")
 
     return dataset

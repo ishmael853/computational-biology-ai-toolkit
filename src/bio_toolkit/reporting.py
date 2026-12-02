@@ -1,21 +1,12 @@
-﻿import hashlib
+import hashlib
 import json
-import math
 import platform
 import sys
-
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-
-PACKAGES = [
-    "biopython",
-    "numpy",
-    "pandas",
-    "scipy",
-    "matplotlib"
-]
+PACKAGES = ["biopython", "numpy", "pandas", "scipy", "matplotlib"]
 
 
 def get_software_versions():
@@ -38,9 +29,7 @@ def calculate_file_hash(file_path):
     file_path = Path(file_path)
 
     if not file_path.is_file():
-        raise FileNotFoundError(
-            f"Input file does not exist: {file_path}"
-        )
+        raise FileNotFoundError(f"Input file does not exist: {file_path}")
 
     sha256 = hashlib.sha256()
 
@@ -60,9 +49,7 @@ def _json_default(value):
     if isinstance(value, Path):
         return str(value)
 
-    raise TypeError(
-        f"Object of type {type(value).__name__} is not JSON serializable."
-    )
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable.")
 
 
 def create_experiment_report(
@@ -70,7 +57,7 @@ def create_experiment_report(
     configuration,
     sequence_summary,
     statistical_results,
-    input_file=None
+    input_file=None,
 ):
     """
     Create a structured and traceable scientific experiment report.
@@ -95,35 +82,29 @@ def create_experiment_report(
 
         input_metadata = {
             "file_name": input_path.name,
-            "sha256": calculate_file_hash(input_path)
+            "sha256": calculate_file_hash(input_path),
         }
 
     report = {
         "schema_version": "1.0",
         "experiment": {
             "name": experiment_name,
-            "generated_at_utc": datetime.now(
-                timezone.utc
-            ).isoformat()
+            "generated_at_utc": datetime.now(UTC).isoformat(),
         },
         "metadata": {
             "python_version": sys.version.split()[0],
             "operating_system": platform.platform(),
             "software_versions": get_software_versions(),
             "random_seed": configuration.get("random_seed"),
-            "input_data": input_metadata
+            "input_data": input_metadata,
         },
         "configuration": configuration,
         "sequence_analysis": sequence_summary,
-        "statistical_analysis": statistical_results
+        "statistical_analysis": statistical_results,
     }
 
     # Validate that the report can be represented as strict JSON.
-    json.dumps(
-        report,
-        default=_json_default,
-        allow_nan=False
-    )
+    json.dumps(report, default=_json_default, allow_nan=False)
 
     return report
 
@@ -138,12 +119,6 @@ def save_experiment_report(report, output_path):
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            report,
-            file,
-            indent=4,
-            default=_json_default,
-            allow_nan=False
-        )
+        json.dump(report, file, indent=4, default=_json_default, allow_nan=False)
 
     return output_path

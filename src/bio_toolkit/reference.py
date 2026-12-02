@@ -1,4 +1,4 @@
-﻿"""
+"""
 Trusted reference implementation for DNA GC-content calculation.
 
 Supports standard DNA nucleotides and IUPAC ambiguity codes.
@@ -36,13 +36,8 @@ def calculate_gc_content_reference(sequence):
     invalid = set(sequence) - set(IUPAC_GC_FRACTIONS)
 
     if invalid:
-        raise ValueError(
-            f"Invalid DNA characters: {', '.join(sorted(invalid))}"
-        )
+        raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
 
-    expected_gc = sum(
-        IUPAC_GC_FRACTIONS[nucleotide]
-        for nucleotide in sequence
-    )
+    expected_gc = sum(IUPAC_GC_FRACTIONS[nucleotide] for nucleotide in sequence)
 
     return (expected_gc / len(sequence)) * 100

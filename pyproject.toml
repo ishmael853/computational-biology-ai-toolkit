@@ -1,0 +1,13 @@
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "TRY", "BLE"]
+ignore = ["TRY003", "TRY004", "BLE001"]
+
+[tool.mypy]
+python_version = "3.14"
+mypy_path = "."
+explicit_package_bases = true

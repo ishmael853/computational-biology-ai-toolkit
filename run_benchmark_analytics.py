@@ -1,7 +1,6 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 from src.bio_toolkit.benchmark_analytics import generate_benchmark_analytics
-
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "outputs"
@@ -17,10 +16,7 @@ print("Benchmark analytics generated successfully.")
 print(f"Candidates evaluated: {analytics['candidate_count']}")
 
 for candidate in analytics["candidate_comparison"]:
-    print(
-        f"{candidate['candidate']}: "
-        f"{candidate['accuracy_percentage']}% accuracy"
-    )
+    print(f"{candidate['candidate']}: {candidate['accuracy_percentage']}% accuracy")
 
 print("\nGenerated files:")
 print(OUTPUT_DIR / "benchmark_analytics.json")

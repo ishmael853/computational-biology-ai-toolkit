@@ -1,7 +1,4 @@
-from pathlib import Path
-
 import matplotlib.pyplot as plt
-import pandas as pd
 
 REQUIRED_COLUMNS = {"sequence_id", "length", "A", "T", "G", "C", "GC_content"}
 

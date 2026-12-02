@@ -1,16 +1,16 @@
-﻿import json
+import json
 
 import pytest
 
 from src.bio_toolkit.ai_candidate import calculate_gc_content
 from src.bio_toolkit.ai_candidate_iupac import calculate_gc_content_iupac
-from src.bio_toolkit.reference import calculate_gc_content_reference
-from src.bio_toolkit.evaluation import evaluate_candidate
 from src.bio_toolkit.benchmark_analytics import (
     build_benchmark_analytics,
     generate_benchmark_analytics,
     validate_benchmark_report,
 )
+from src.bio_toolkit.evaluation import evaluate_candidate
+from src.bio_toolkit.reference import calculate_gc_content_reference
 
 
 @pytest.fixture
@@ -26,8 +26,7 @@ def benchmark_report():
         "suite_version": "3.0",
         "candidate_count": len(candidates),
         "candidate_reports": [
-            evaluate_candidate(function, name)
-            for name, function in candidates
+            evaluate_candidate(function, name) for name, function in candidates
         ],
     }
 
@@ -77,9 +76,7 @@ def test_difficulty_performance_is_included(benchmark_report):
 def test_category_performance_is_included(benchmark_report):
     analytics = build_benchmark_analytics(benchmark_report)
 
-    categories = analytics["category_performance"][
-        "Trusted reference"
-    ]
+    categories = analytics["category_performance"]["Trusted reference"]
 
     assert "typical_input" in categories
     assert "ambiguity_support" in categories

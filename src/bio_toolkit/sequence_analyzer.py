@@ -1,6 +1,6 @@
-﻿from Bio import SeqIO
 from collections import Counter
 
+from Bio import SeqIO
 
 VALID_NUCLEOTIDES = set("ATGC")
 
@@ -11,17 +11,17 @@ IUPAC_GC_FRACTIONS = {
     "T": 0.0,
     "G": 1.0,
     "C": 1.0,
-    "R": 0.5,       # A or G
-    "Y": 0.5,       # C or T
-    "S": 1.0,       # G or C
-    "W": 0.0,       # A or T
-    "K": 0.5,       # G or T
-    "M": 0.5,       # A or C
-    "B": 2 / 3,     # C, G or T
-    "D": 1 / 3,     # A, G or T
-    "H": 1 / 3,     # A, C or T
-    "V": 2 / 3,     # A, C or G
-    "N": 0.5        # Any nucleotide
+    "R": 0.5,  # A or G
+    "Y": 0.5,  # C or T
+    "S": 1.0,  # G or C
+    "W": 0.0,  # A or T
+    "K": 0.5,  # G or T
+    "M": 0.5,  # A or C
+    "B": 2 / 3,  # C, G or T
+    "D": 1 / 3,  # A, G or T
+    "H": 1 / 3,  # A, C or T
+    "V": 2 / 3,  # A, C or G
+    "N": 0.5,  # Any nucleotide
 }
 
 VALID_DNA_SYMBOLS = set(IUPAC_GC_FRACTIONS)
@@ -43,23 +43,17 @@ def analyze_sequence(sequence_id, sequence):
     invalid = set(sequence) - VALID_DNA_SYMBOLS
 
     if invalid:
-        raise ValueError(
-            f"Invalid DNA characters: {', '.join(sorted(invalid))}"
-        )
+        raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
 
     counts = Counter(sequence)
     length = len(sequence)
 
-    expected_gc = sum(
-        IUPAC_GC_FRACTIONS[nucleotide]
-        for nucleotide in sequence
-    )
+    expected_gc = sum(IUPAC_GC_FRACTIONS[nucleotide] for nucleotide in sequence)
 
     gc_content = (expected_gc / length) * 100
 
     ambiguous_count = sum(
-        counts[symbol]
-        for symbol in VALID_DNA_SYMBOLS - VALID_NUCLEOTIDES
+        counts[symbol] for symbol in VALID_DNA_SYMBOLS - VALID_NUCLEOTIDES
     )
 
     return {
@@ -70,7 +64,7 @@ def analyze_sequence(sequence_id, sequence):
         "G": counts["G"],
         "C": counts["C"],
         "ambiguous_count": ambiguous_count,
-        "GC_content": round(gc_content, 2)
+        "GC_content": round(gc_content, 2),
     }
 
 
@@ -82,10 +76,7 @@ def analyze_fasta(file_path):
     results = []
 
     for record in SeqIO.parse(file_path, "fasta"):
-        result = analyze_sequence(
-            record.id,
-            record.seq
-        )
+        result = analyze_sequence(record.id, record.seq)
 
         results.append(result)
 

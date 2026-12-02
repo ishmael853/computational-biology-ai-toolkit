@@ -1,4 +1,4 @@
-﻿"""
+"""
 Simulated candidate implementation with IUPAC DNA support.
 
 This is a locally written demonstration candidate, not output
@@ -35,13 +35,8 @@ def calculate_gc_content_iupac(sequence):
     invalid = set(sequence) - set(GC_CONTRIBUTIONS)
 
     if invalid:
-        raise ValueError(
-            f"Invalid DNA characters: {', '.join(sorted(invalid))}"
-        )
+        raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
 
-    expected_gc = sum(
-        GC_CONTRIBUTIONS[nucleotide]
-        for nucleotide in sequence
-    )
+    expected_gc = sum(GC_CONTRIBUTIONS[nucleotide] for nucleotide in sequence)
 
     return (expected_gc / len(sequence)) * 100

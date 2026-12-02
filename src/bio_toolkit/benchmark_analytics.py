@@ -1,7 +1,8 @@
-﻿import json
+import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
@@ -62,14 +63,16 @@ def build_benchmark_analytics(report):
         name = candidate["evaluation_metadata"]["candidate"]
         summary = candidate["summary"]
 
-        candidate_summaries.append({
-            "candidate": name,
-            "total_tests": summary["total_tests"],
-            "passed": summary["passed"],
-            "failed": summary["failed"],
-            "accuracy_percentage": summary["score_percentage"],
-            "reliability_metrics": candidate["reliability_metrics"],
-        })
+        candidate_summaries.append(
+            {
+                "candidate": name,
+                "total_tests": summary["total_tests"],
+                "passed": summary["passed"],
+                "failed": summary["failed"],
+                "accuracy_percentage": summary["score_percentage"],
+                "reliability_metrics": candidate["reliability_metrics"],
+            }
+        )
 
         difficulty_performance[name] = candidate["difficulty_scores"]
         category_performance[name] = candidate["category_scores"]
@@ -140,10 +143,7 @@ def plot_difficulty_performance(analytics, output_path):
             for level in levels
         ]
 
-        offsets = [
-            position - 0.4 + width / 2 + index * width
-            for position in positions
-        ]
+        offsets = [position - 0.4 + width / 2 + index * width for position in positions]
 
         ax.bar(offsets, scores, width=width, label=name)
 
@@ -167,11 +167,9 @@ def plot_category_performance(analytics, output_path):
 
     candidates = analytics["category_performance"]
 
-    categories = sorted({
-        category
-        for scores in candidates.values()
-        for category in scores
-    })
+    categories = sorted(
+        {category for scores in candidates.values() for category in scores}
+    )
 
     names = list(candidates)
     width = 0.8 / len(names)
@@ -185,10 +183,7 @@ def plot_category_performance(analytics, output_path):
             for category in categories
         ]
 
-        offsets = [
-            position - 0.4 + width / 2 + index * width
-            for position in positions
-        ]
+        offsets = [position - 0.4 + width / 2 + index * width for position in positions]
 
         ax.bar(offsets, scores, width=width, label=name)
 
@@ -214,9 +209,7 @@ def generate_benchmark_analytics(report_path, output_dir):
     output_dir = Path(output_dir)
 
     if not report_path.exists():
-        raise FileNotFoundError(
-            f"Benchmark report not found: {report_path}"
-        )
+        raise FileNotFoundError(f"Benchmark report not found: {report_path}")
 
     with report_path.open("r", encoding="utf-8-sig") as file:
         report = json.load(file)

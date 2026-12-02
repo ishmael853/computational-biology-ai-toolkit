@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 
 from src.bio_toolkit.integrated_evaluator import (
     integrate_evaluation_reports,
@@ -39,16 +39,16 @@ def main():
     print("\nCODE BENCHMARK")
     for candidate in report["leaderboards"]["code_correctness"]:
         print(
-            f'{candidate["rank"]}. {candidate["candidate"]}: '
-            f'{candidate["score_percentage"]:.2f}%'
+            f"{candidate['rank']}. {candidate['candidate']}: "
+            f"{candidate['score_percentage']:.2f}%"
         )
 
     print("\nSCIENTIFIC REASONING")
     for case in report["reasoning_assessments"]:
         print(
-            f'{case["case_id"]} - {case["title"]}: '
-            f'{case["reasoning_score_percentage"]:.2f}% '
-            f'({case["quality_band"]})'
+            f"{case['case_id']} - {case['title']}: "
+            f"{case['reasoning_score_percentage']:.2f}% "
+            f"({case['quality_band']})"
         )
 
     print("\nINTEGRATION SUMMARY")
@@ -66,9 +66,7 @@ def main():
     )
 
     print("\nERROR CLASSIFICATION")
-    for category, count in report["error_analysis"][
-        "error_category_counts"
-    ].items():
+    for category, count in report["error_analysis"]["error_category_counts"].items():
         print(f"{category}: {count}")
 
     print(f"\nIntegrated report saved to: {args.output}")

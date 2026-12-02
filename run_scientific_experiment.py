@@ -1,25 +1,14 @@
-﻿from pathlib import Path
+from pathlib import Path
 
-from src.bio_toolkit.data_processor import (
-    process_fasta,
-    generate_summary
-)
-
+from src.bio_toolkit.data_processor import generate_summary, process_fasta
+from src.bio_toolkit.reporting import create_experiment_report, save_experiment_report
 from src.bio_toolkit.statistics import compare_groups
-
-from src.bio_toolkit.reporting import (
-    create_experiment_report,
-    save_experiment_report
-)
-
 
 BASE_DIR = Path(__file__).resolve().parent
 
 DATA_FILE = BASE_DIR / "data" / "sample_sequences.fasta"
 
-OUTPUT_FILE = (
-    BASE_DIR / "outputs" / "scientific_experiment_report.json"
-)
+OUTPUT_FILE = BASE_DIR / "outputs" / "scientific_experiment_report.json"
 
 RANDOM_SEED = 42
 BOOTSTRAP_SAMPLES = 2000
@@ -46,7 +35,7 @@ def main():
         group_b,
         method="mann_whitney",
         bootstrap_samples=BOOTSTRAP_SAMPLES,
-        random_state=RANDOM_SEED
+        random_state=RANDOM_SEED,
     )
 
     # Step 4: Record experiment configuration.
@@ -62,7 +51,7 @@ def main():
         ),
         "statistical_data": (
             "Synthetic numerical observations for demonstration only."
-        )
+        ),
     }
 
     # Step 5: Build the scientific report.
@@ -71,38 +60,23 @@ def main():
         configuration=configuration,
         sequence_summary=sequence_summary,
         statistical_results=statistical_results,
-        input_file=DATA_FILE
+        input_file=DATA_FILE,
     )
 
     # Step 6: Save the report.
-    saved_path = save_experiment_report(
-        report,
-        OUTPUT_FILE
-    )
+    saved_path = save_experiment_report(report, OUTPUT_FILE)
 
     print("\nExperiment completed successfully.")
 
     print(f"Sequences analyzed: {sequence_summary['total_sequences']}")
 
-    print(
-        "Average GC content: "
-        f"{sequence_summary['average_gc_content']}%"
-    )
+    print(f"Average GC content: {sequence_summary['average_gc_content']}%")
 
-    print(
-        "Statistical method: "
-        f"{statistical_results['test']}"
-    )
+    print(f"Statistical method: {statistical_results['test']}")
 
-    print(
-        "P-value: "
-        f"{statistical_results['p_value']:.6f}"
-    )
+    print(f"P-value: {statistical_results['p_value']:.6f}")
 
-    print(
-        "Effect size: "
-        f"{statistical_results['effect_size']:.4f}"
-    )
+    print(f"Effect size: {statistical_results['effect_size']:.4f}")
 
     print(f"\nScientific report saved to: {saved_path}")
 

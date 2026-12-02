@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 import pytest
 
@@ -87,9 +87,7 @@ def test_reject_invalid_candidate_score(sample_report):
 
 
 def test_reject_invalid_reasoning_score(sample_report):
-    sample_report["reasoning_assessments"][0][
-        "reasoning_score_percentage"
-    ] = -5
+    sample_report["reasoning_assessments"][0]["reasoning_score_percentage"] = -5
 
     with pytest.raises(ValueError, match="between 0 and 100"):
         validate_integrated_report(sample_report)
@@ -135,9 +133,7 @@ def test_generate_dashboard_creates_outputs(sample_report, tmp_path):
     assert result["dashboard_image"].exists()
     assert result["dashboard_report"].exists()
 
-    saved_report = json.loads(
-        result["dashboard_report"].read_text(encoding="utf-8")
-    )
+    saved_report = json.loads(result["dashboard_report"].read_text(encoding="utf-8"))
 
     assert saved_report["metrics"]["mean_code_accuracy_percentage"] == 80.0
 

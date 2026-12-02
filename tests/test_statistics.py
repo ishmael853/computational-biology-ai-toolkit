@@ -62,11 +62,7 @@ def test_descriptive_statistics():
 
 
 def test_mann_whitney_effect_size():
-    result = compare_groups(
-        [10, 11, 12, 13],
-        [20, 21, 22, 23],
-        method="mann_whitney"
-    )
+    result = compare_groups([10, 11, 12, 13], [20, 21, 22, 23], method="mann_whitney")
 
     assert result["effect_size_name"] == "Rank-biserial correlation"
     assert result["effect_size"] == -1.0
@@ -74,11 +70,7 @@ def test_mann_whitney_effect_size():
 
 
 def test_mann_whitney_confidence_interval():
-    result = compare_groups(
-        [10, 11, 12, 13],
-        [20, 21, 22, 23],
-        method="mann_whitney"
-    )
+    result = compare_groups([10, 11, 12, 13], [20, 21, 22, 23], method="mann_whitney")
 
     lower, upper = result["confidence_interval_95"]
 
@@ -86,30 +78,17 @@ def test_mann_whitney_confidence_interval():
 
 
 def test_mann_whitney_reproducibility():
-    first = compare_groups(
-        [10, 11, 12, 13],
-        [20, 21, 22, 23],
-        method="mann_whitney"
-    )
+    first = compare_groups([10, 11, 12, 13], [20, 21, 22, 23], method="mann_whitney")
 
-    second = compare_groups(
-        [10, 11, 12, 13],
-        [20, 21, 22, 23],
-        method="mann_whitney"
-    )
+    second = compare_groups([10, 11, 12, 13], [20, 21, 22, 23], method="mann_whitney")
 
-    assert first["confidence_interval_95"] == (
-        second["confidence_interval_95"]
-    )
+    assert first["confidence_interval_95"] == (second["confidence_interval_95"])
 
 
 def test_invalid_bootstrap_samples():
     with pytest.raises(ValueError):
         compare_groups(
-            [1, 2, 3],
-            [4, 5, 6],
-            method="mann_whitney",
-            bootstrap_samples=10
+            [1, 2, 3], [4, 5, 6], method="mann_whitney", bootstrap_samples=10
         )
 
 

@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 import pytest
 
@@ -12,9 +12,7 @@ def sample_reports(tmp_path):
     code_report = {
         "candidate_reports": [
             {
-                "evaluation_metadata": {
-                    "candidate": "Candidate A"
-                },
+                "evaluation_metadata": {"candidate": "Candidate A"},
                 "summary": {
                     "total_tests": 10,
                     "passed": 8,
@@ -23,9 +21,7 @@ def sample_reports(tmp_path):
                 },
             },
             {
-                "evaluation_metadata": {
-                    "candidate": "Candidate B"
-                },
+                "evaluation_metadata": {"candidate": "Candidate B"},
                 "summary": {
                     "total_tests": 10,
                     "passed": 10,
@@ -120,10 +116,7 @@ def test_calculates_combined_score_with_explicit_mapping(sample_reports):
         },
     )
 
-    candidates = {
-        item["candidate"]: item
-        for item in report["candidate_results"]
-    }
+    candidates = {item["candidate"]: item for item in report["candidate_results"]}
 
     assert candidates["Candidate A"]["combined_quality_score"] == 84.0
     assert candidates["Candidate B"]["combined_quality_score"] == 76.0

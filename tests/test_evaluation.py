@@ -1,10 +1,10 @@
-﻿import pytest
+import pytest
 
-from src.bio_toolkit.reference import calculate_gc_content_reference
 from src.bio_toolkit.ai_candidate import calculate_gc_content
 from src.bio_toolkit.ai_candidate_iupac import calculate_gc_content_iupac
-from src.bio_toolkit.evaluation import evaluate_candidate, TEST_CASES
 from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from src.bio_toolkit.evaluation import TEST_CASES, evaluate_candidate
+from src.bio_toolkit.reference import calculate_gc_content_reference
 
 
 def test_reference_implementation():

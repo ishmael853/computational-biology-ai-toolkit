@@ -1,9 +1,8 @@
-﻿import json
+import json
 import math
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-
 
 DEFAULT_CODE_WEIGHT = 0.60
 DEFAULT_REASONING_WEIGHT = 0.40
@@ -83,15 +82,17 @@ def _prepare_code_candidates(report):
             f"{name} code score",
         )
 
-        prepared.append({
-            "candidate": name,
-            "code_score_percentage": score,
-            "code_tests": {
-                "total": summary.get("total_tests"),
-                "passed": summary.get("passed"),
-                "failed": summary.get("failed"),
-            },
-        })
+        prepared.append(
+            {
+                "candidate": name,
+                "code_score_percentage": score,
+                "code_tests": {
+                    "total": summary.get("total_tests"),
+                    "passed": summary.get("passed"),
+                    "failed": summary.get("failed"),
+                },
+            }
+        )
 
     return prepared
 
@@ -135,13 +136,15 @@ def _prepare_reasoning_cases(report):
         ):
             raise ValueError(f"Invalid error categories in {case_id}.")
 
-        prepared.append({
-            "case_id": case_id,
-            "title": case.get("title", ""),
-            "reasoning_score_percentage": score,
-            "quality_band": evaluation.get("quality_band"),
-            "error_categories": sorted(set(errors)),
-        })
+        prepared.append(
+            {
+                "case_id": case_id,
+                "title": case.get("title", ""),
+                "reasoning_score_percentage": score,
+                "quality_band": evaluation.get("quality_band"),
+                "error_categories": sorted(set(errors)),
+            }
+        )
 
     return prepared
 
@@ -193,14 +196,11 @@ def integrate_evaluation_reports(
 
         if not isinstance(mapped_ids, list) or not mapped_ids:
             raise ValueError(
-                f"Reasoning case mapping for {candidate_name} must be a "
-                "non-empty list."
+                f"Reasoning case mapping for {candidate_name} must be a non-empty list."
             )
 
         if len(mapped_ids) != len(set(mapped_ids)):
-            raise ValueError(
-                f"Duplicate reasoning case mapping for {candidate_name}."
-            )
+            raise ValueError(f"Duplicate reasoning case mapping for {candidate_name}.")
 
         unknown_ids = set(mapped_ids) - case_ids
         if unknown_ids:
@@ -216,20 +216,20 @@ def integrate_evaluation_reports(
         mapped_ids = candidate_reasoning_mapping.get(name, [])
 
         reasoning_scores = [
-            case_lookup[case_id]["reasoning_score_percentage"]
-            for case_id in mapped_ids
+            case_lookup[case_id]["reasoning_score_percentage"] for case_id in mapped_ids
         ]
 
         reasoning_score = (
-            sum(reasoning_scores) / len(reasoning_scores)
-            if reasoning_scores else None
+            sum(reasoning_scores) / len(reasoning_scores) if reasoning_scores else None
         )
 
-        mapped_errors = sorted({
-            error
-            for case_id in mapped_ids
-            for error in case_lookup[case_id]["error_categories"]
-        })
+        mapped_errors = sorted(
+            {
+                error
+                for case_id in mapped_ids
+                for error in case_lookup[case_id]["error_categories"]
+            }
+        )
 
         combined_score = None
         if reasoning_score is not None:
@@ -239,28 +239,32 @@ def integrate_evaluation_reports(
                 2,
             )
 
-        candidate_results.append({
-            **candidate,
-            "linked_reasoning_case_ids": mapped_ids,
-            "reasoning_score_percentage": (
-                round(reasoning_score, 2)
-                if reasoning_score is not None else None
-            ),
-            "combined_quality_score": combined_score,
-            "combined_quality_band": (
-                _quality_band(combined_score)
-                if combined_score is not None else None
-            ),
-            "error_categories": mapped_errors,
-            "assessment_status": (
-                "complete" if combined_score is not None
-                else "reasoning_assessment_not_linked"
-            ),
-        })
+        candidate_results.append(
+            {
+                **candidate,
+                "linked_reasoning_case_ids": mapped_ids,
+                "reasoning_score_percentage": (
+                    round(reasoning_score, 2) if reasoning_score is not None else None
+                ),
+                "combined_quality_score": combined_score,
+                "combined_quality_band": (
+                    _quality_band(combined_score)
+                    if combined_score is not None
+                    else None
+                ),
+                "error_categories": mapped_errors,
+                "assessment_status": (
+                    "complete"
+                    if combined_score is not None
+                    else "reasoning_assessment_not_linked"
+                ),
+            }
+        )
 
     combined_leaderboard = sorted(
         [
-            item for item in candidate_results
+            item
+            for item in candidate_results
             if item["combined_quality_score"] is not None
         ],
         key=lambda item: item["combined_quality_score"],
@@ -287,15 +291,13 @@ def integrate_evaluation_reports(
     )
 
     all_errors = Counter(
-        error
-        for case in reasoning_cases
-        for error in case["error_categories"]
+        error for case in reasoning_cases for error in case["error_categories"]
     )
 
     report = {
         "report_version": "1.0",
         "evaluation_suite": "Integrated Scientific AI Evaluation",
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "scoring_weights": {
             "code_correctness": code_weight,
             "scientific_reasoning": reasoning_weight,
@@ -309,13 +311,12 @@ def integrate_evaluation_reports(
             ),
             "reasoning_average_score": (
                 round(
-                    sum(
-                        case["reasoning_score_percentage"]
-                        for case in reasoning_cases
-                    ) / len(reasoning_cases),
+                    sum(case["reasoning_score_percentage"] for case in reasoning_cases)
+                    / len(reasoning_cases),
                     2,
                 )
-                if reasoning_cases else None
+                if reasoning_cases
+                else None
             ),
         },
         "candidate_results": candidate_results,

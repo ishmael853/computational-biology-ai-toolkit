@@ -1,17 +1,15 @@
-﻿import json
+import json
 
 import pytest
 
 from src.bio_toolkit.reasoning_evaluator import (
-    ERROR_CATEGORIES,
     RUBRIC_WEIGHTS,
-    evaluate_response,
     evaluate_reasoning_dataset,
     evaluate_reasoning_dataset_file,
+    evaluate_response,
     load_reasoning_dataset,
     validate_reasoning_dataset,
 )
-
 
 VALID_SCORES = {
     "scientific_correctness": 5,
@@ -41,13 +39,12 @@ def test_returns_all_rubric_dimensions():
 def test_calculates_weighted_contributions():
     result = evaluate_response(VALID_SCORES)
 
-    assert result["dimension_results"]["scientific_correctness"][
-        "weighted_contribution"
-    ] == 40.0
+    assert (
+        result["dimension_results"]["scientific_correctness"]["weighted_contribution"]
+        == 40.0
+    )
 
-    assert result["dimension_results"]["completeness"][
-        "weighted_contribution"
-    ] == 16.0
+    assert result["dimension_results"]["completeness"]["weighted_contribution"] == 16.0
 
 
 def test_classifies_error_categories():
@@ -124,8 +121,8 @@ def test_dataset_contains_unique_case_ids():
                 "assessment": {
                     "scores": VALID_SCORES,
                     "error_categories": [],
-                    "notes": ""
-                }
+                    "notes": "",
+                },
             },
             {
                 "case_id": "RE001",
@@ -134,10 +131,10 @@ def test_dataset_contains_unique_case_ids():
                 "assessment": {
                     "scores": VALID_SCORES,
                     "error_categories": [],
-                    "notes": ""
-                }
-            }
-        ]
+                    "notes": "",
+                },
+            },
+        ],
     }
 
     with pytest.raises(ValueError, match="Duplicate case_id"):
@@ -155,10 +152,10 @@ def test_loads_and_evaluates_dataset_file(tmp_path):
                 "assessment": {
                     "scores": VALID_SCORES,
                     "error_categories": [],
-                    "notes": "Example assessment."
-                }
+                    "notes": "Example assessment.",
+                },
             }
-        ]
+        ],
     }
 
     dataset_path = tmp_path / "dataset.json"
@@ -173,9 +170,7 @@ def test_loads_and_evaluates_dataset_file(tmp_path):
 
 
 def test_evaluates_project_reasoning_dataset():
-    report = evaluate_reasoning_dataset_file(
-        "data/reasoning_evaluation_dataset.json"
-    )
+    report = evaluate_reasoning_dataset_file("data/reasoning_evaluation_dataset.json")
 
     assert report["case_count"] == 3
     assert report["average_score_percentage"] == pytest.approx(64.33)
@@ -190,20 +185,16 @@ def test_rejects_missing_dataset_file(tmp_path):
 
 
 def test_rejects_empty_dataset():
-    dataset = {
-        "schema_version": "1.0",
-        "cases": []
-    }
+    dataset = {"schema_version": "1.0", "cases": []}
 
     with pytest.raises(ValueError, match="non-empty cases list"):
         validate_reasoning_dataset(dataset)
 
+
 def test_saves_reasoning_report_as_json(tmp_path):
     from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
 
-    report = evaluate_reasoning_dataset_file(
-        "data/reasoning_evaluation_dataset.json"
-    )
+    report = evaluate_reasoning_dataset_file("data/reasoning_evaluation_dataset.json")
     output_path = tmp_path / "reasoning_report.json"
 
     saved_path = save_reasoning_report(report, output_path)
@@ -221,9 +212,7 @@ def test_saves_reasoning_report_as_json(tmp_path):
 def test_creates_output_directory_when_missing(tmp_path):
     from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
 
-    report = evaluate_reasoning_dataset_file(
-        "data/reasoning_evaluation_dataset.json"
-    )
+    report = evaluate_reasoning_dataset_file("data/reasoning_evaluation_dataset.json")
     output_path = tmp_path / "new_folder" / "reports" / "report.json"
 
     save_reasoning_report(report, output_path)
@@ -239,11 +228,8 @@ def test_rejects_malformed_reasoning_report(tmp_path):
         "rubric_version": "1.0",
         "case_count": 2,
         "average_score_percentage": 64.33,
-        "cases": []
+        "cases": [],
     }
 
     with pytest.raises(ValueError, match="case_count must match"):
-        save_reasoning_report(
-            malformed_report,
-            tmp_path / "invalid_report.json"
-        )
+        save_reasoning_report(malformed_report, tmp_path / "invalid_report.json")

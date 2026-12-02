@@ -1,6 +1,5 @@
-﻿import json
+import json
 from pathlib import Path
-
 
 RUBRIC_WEIGHTS = {
     "scientific_correctness": 0.40,
@@ -58,9 +57,7 @@ def _validate_assessment(scores, error_categories):
 
     unknown_errors = set(error_categories) - ERROR_CATEGORIES
     if unknown_errors:
-        raise ValueError(
-            f"Unknown error categories: {sorted(unknown_errors)}"
-        )
+        raise ValueError(f"Unknown error categories: {sorted(unknown_errors)}")
 
 
 def _quality_band(score_percentage):
@@ -133,9 +130,7 @@ def validate_reasoning_dataset(dataset):
 
         for field in ("case_id", "title", "response_summary", "assessment"):
             if field not in case:
-                raise ValueError(
-                    f"Case at index {index} is missing '{field}'."
-                )
+                raise ValueError(f"Case at index {index} is missing '{field}'.")
 
         case_id = case["case_id"]
         if not isinstance(case_id, str) or not case_id.strip():
@@ -192,16 +187,17 @@ def evaluate_reasoning_dataset(dataset):
             notes=assessment.get("notes", ""),
         )
 
-        results.append({
-            "case_id": case["case_id"],
-            "title": case["title"],
-            "response_summary": case["response_summary"],
-            "evaluation": result,
-        })
+        results.append(
+            {
+                "case_id": case["case_id"],
+                "title": case["title"],
+                "response_summary": case["response_summary"],
+                "evaluation": result,
+            }
+        )
 
     average_score = round(
-        sum(item["evaluation"]["score_percentage"] for item in results)
-        / len(results),
+        sum(item["evaluation"]["score_percentage"] for item in results) / len(results),
         2,
     )
 

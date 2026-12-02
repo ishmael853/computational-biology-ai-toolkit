@@ -1,4 +1,4 @@
-﻿def calculate_gc_content(sequence):
+def calculate_gc_content(sequence):
     """
     Simulated AI-generated candidate.
 

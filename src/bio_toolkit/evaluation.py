@@ -1,17 +1,14 @@
-﻿import math
+import math
 import platform
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
-
 
 DATASET = load_evaluation_dataset()
 TEST_CASES = DATASET["test_cases"]
 
-EXPECTED_EXCEPTIONS = {
-    "ValueError": ValueError
-}
+EXPECTED_EXCEPTIONS = {"ValueError": ValueError}
 
 
 def calculate_group_scores(results, field):
@@ -72,9 +69,7 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             actual = candidate_function(case["sequence"])
 
             if "expected_exception" in case:
-                expected_exception = EXPECTED_EXCEPTIONS[
-                    case["expected_exception"]
-                ]
+                expected_exception = EXPECTED_EXCEPTIONS[case["expected_exception"]]
 
                 result["expected"] = expected_exception.__name__
                 result["actual"] = actual
@@ -105,15 +100,11 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
                     )
 
                 if not result["passed"] and result["error"] is None:
-                    result["error"] = (
-                        "Result does not match the reference value."
-                    )
+                    result["error"] = "Result does not match the reference value."
 
         except Exception as exc:
             if "expected_exception" in case:
-                expected_exception = EXPECTED_EXCEPTIONS[
-                    case["expected_exception"]
-                ]
+                expected_exception = EXPECTED_EXCEPTIONS[case["expected_exception"]]
 
                 result["expected"] = expected_exception.__name__
                 result["actual"] = type(exc).__name__
@@ -139,13 +130,13 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     category_scores = calculate_group_scores(results, "category")
     difficulty_scores = calculate_group_scores(results, "difficulty")
 
-    typical_score = category_scores.get(
-        "typical_input", {"score_percentage": 0}
-    )["score_percentage"]
+    typical_score = category_scores.get("typical_input", {"score_percentage": 0})[
+        "score_percentage"
+    ]
 
-    validation_score = category_scores.get(
-        "input_validation", {"score_percentage": 0}
-    )["score_percentage"]
+    validation_score = category_scores.get("input_validation", {"score_percentage": 0})[
+        "score_percentage"
+    ]
 
     robustness_categories = [
         "input_normalization",
@@ -155,20 +146,21 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     ]
 
     robustness_results = [
-        item for item in results
-        if item["category"] in robustness_categories
+        item for item in results if item["category"] in robustness_categories
     ]
 
     robustness_score = (
         sum(item["passed"] for item in robustness_results)
-        / len(robustness_results) * 100
-        if robustness_results else 0.0
+        / len(robustness_results)
+        * 100
+        if robustness_results
+        else 0.0
     )
 
     return {
         "evaluation_metadata": {
             "candidate": candidate_name,
-            "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "evaluated_at_utc": datetime.now(UTC).isoformat(),
             "python_version": platform.python_version(),
             "evaluation_type": "DNA GC-content correctness",
             "test_suite_version": "3.0",
@@ -180,9 +172,7 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             "total_tests": total,
             "passed": passed,
             "failed": failed,
-            "score_percentage": round(
-                passed / total * 100, 2
-            ) if total else 0.0,
+            "score_percentage": round(passed / total * 100, 2) if total else 0.0,
         },
         "reliability_metrics": {
             "typical_input_accuracy": typical_score,

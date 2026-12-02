@@ -22,6 +22,7 @@ def test_empty_sequence():
     with pytest.raises(ValueError):
         analyze_sequence("test_004", "")
 
+
 def test_ambiguous_nucleotide_n():
     result = analyze_sequence("test_n", "ATGCN")
     assert result["GC_content"] == 50.0
