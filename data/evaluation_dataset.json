@@ -1,0 +1,143 @@
+﻿{
+    "dataset_name": "DNA GC Content Scientific Evaluation Dataset",
+    "dataset_version": "3.0",
+    "description": "Structured test cases for evaluating DNA GC-content implementations.",
+    "difficulty_levels": ["beginner", "intermediate", "advanced"],
+    "test_cases": [
+        {
+            "id": "DNA001",
+            "name": "balanced_dna",
+            "description": "A DNA sequence containing equal GC and AT proportions.",
+            "category": "typical_input",
+            "difficulty": "beginner",
+            "sequence": "ATGC",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA002",
+            "name": "gc_rich_dna",
+            "description": "A sequence containing only guanine and cytosine.",
+            "category": "typical_input",
+            "difficulty": "beginner",
+            "sequence": "GGGCCC",
+            "expected": 100.0
+        },
+        {
+            "id": "DNA003",
+            "name": "at_rich_dna",
+            "description": "A sequence containing only adenine and thymine.",
+            "category": "typical_input",
+            "difficulty": "beginner",
+            "sequence": "ATAT",
+            "expected": 0.0
+        },
+        {
+            "id": "DNA004",
+            "name": "lowercase_dna",
+            "description": "A lowercase DNA sequence requiring case normalization.",
+            "category": "input_normalization",
+            "difficulty": "intermediate",
+            "sequence": "atgc",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA005",
+            "name": "iupac_r_ambiguity",
+            "description": "A sequence containing the R purine ambiguity symbol.",
+            "category": "ambiguity_support",
+            "difficulty": "intermediate",
+            "sequence": "ATGR",
+            "expected": 37.5
+        },
+        {
+            "id": "DNA006",
+            "name": "iupac_s_and_w",
+            "description": "A sequence containing S and W ambiguity symbols.",
+            "category": "ambiguity_support",
+            "difficulty": "intermediate",
+            "sequence": "SSWW",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA007",
+            "name": "iupac_n_ambiguity",
+            "description": "A sequence containing N, representing any nucleotide.",
+            "category": "ambiguity_support",
+            "difficulty": "intermediate",
+            "sequence": "NNNN",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA008",
+            "name": "invalid_nucleotide",
+            "description": "An invalid nucleotide symbol must be rejected.",
+            "category": "input_validation",
+            "difficulty": "beginner",
+            "sequence": "ATGX",
+            "expected_exception": "ValueError"
+        },
+        {
+            "id": "DNA009",
+            "name": "empty_sequence",
+            "description": "An empty DNA sequence must be rejected.",
+            "category": "input_validation",
+            "difficulty": "beginner",
+            "sequence": "",
+            "expected_exception": "ValueError"
+        },
+        {
+            "id": "DNA010",
+            "name": "padded_lowercase_dna",
+            "description": "A lowercase sequence with leading and trailing whitespace.",
+            "category": "input_normalization",
+            "difficulty": "intermediate",
+            "sequence": "  atgc  ",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA011",
+            "name": "single_guanine",
+            "description": "A single G nucleotide must produce 100 percent GC content.",
+            "category": "edge_cases",
+            "difficulty": "beginner",
+            "sequence": "G",
+            "expected": 100.0
+        },
+        {
+            "id": "DNA012",
+            "name": "single_adenine",
+            "description": "A single A nucleotide must produce zero percent GC content.",
+            "category": "edge_cases",
+            "difficulty": "beginner",
+            "sequence": "A",
+            "expected": 0.0
+        },
+        {
+            "id": "DNA013",
+            "name": "iupac_bdhv",
+            "description": "Tests the B, D, H and V ambiguity symbols.",
+            "category": "ambiguity_support",
+            "difficulty": "advanced",
+            "sequence": "BDHV",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA014",
+            "name": "mixed_iupac_sequence",
+            "description": "Tests standard nucleotides together with an ambiguous N.",
+            "category": "ambiguity_support",
+            "difficulty": "advanced",
+            "sequence": "ACGTN",
+            "expected": 50.0
+        },
+        {
+            "id": "DNA015",
+            "name": "internal_whitespace",
+            "description": "Internal whitespace must not be silently accepted.",
+            "category": "input_validation",
+            "difficulty": "advanced",
+            "sequence": "AT GC",
+            "expected_exception": "ValueError"
+        }
+    ]
+}

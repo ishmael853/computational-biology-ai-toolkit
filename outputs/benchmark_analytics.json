@@ -1,0 +1,205 @@
+{
+    "analytics_version": "1.0",
+    "source_suite": "Computational Biology AI Code Benchmark",
+    "source_suite_version": "2.0",
+    "candidate_count": 3,
+    "dataset_version": "3.0",
+    "candidate_comparison": [
+        {
+            "candidate": "Trusted reference implementation",
+            "total_tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "accuracy_percentage": 100.0,
+            "reliability_metrics": {
+                "typical_input_accuracy": 100.0,
+                "robustness_score": 100.0,
+                "input_validation_score": 100.0
+            }
+        },
+        {
+            "candidate": "Simulated flawed AI candidate",
+            "total_tests": 15,
+            "passed": 3,
+            "failed": 12,
+            "accuracy_percentage": 20.0,
+            "reliability_metrics": {
+                "typical_input_accuracy": 33.33,
+                "robustness_score": 16.67,
+                "input_validation_score": 0.0
+            }
+        },
+        {
+            "candidate": "Simulated IUPAC-capable candidate",
+            "total_tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "accuracy_percentage": 100.0,
+            "reliability_metrics": {
+                "typical_input_accuracy": 100.0,
+                "robustness_score": 100.0,
+                "input_validation_score": 100.0
+            }
+        }
+    ],
+    "difficulty_performance": {
+        "Trusted reference implementation": {
+            "beginner": {
+                "total": 7,
+                "passed": 7,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "intermediate": {
+                "total": 5,
+                "passed": 5,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "advanced": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            }
+        },
+        "Simulated flawed AI candidate": {
+            "beginner": {
+                "total": 7,
+                "passed": 3,
+                "failed": 4,
+                "score_percentage": 42.86
+            },
+            "intermediate": {
+                "total": 5,
+                "passed": 0,
+                "failed": 5,
+                "score_percentage": 0.0
+            },
+            "advanced": {
+                "total": 3,
+                "passed": 0,
+                "failed": 3,
+                "score_percentage": 0.0
+            }
+        },
+        "Simulated IUPAC-capable candidate": {
+            "beginner": {
+                "total": 7,
+                "passed": 7,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "intermediate": {
+                "total": 5,
+                "passed": 5,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "advanced": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            }
+        }
+    },
+    "category_performance": {
+        "Trusted reference implementation": {
+            "typical_input": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "input_normalization": {
+                "total": 2,
+                "passed": 2,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "ambiguity_support": {
+                "total": 5,
+                "passed": 5,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "input_validation": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "edge_cases": {
+                "total": 2,
+                "passed": 2,
+                "failed": 0,
+                "score_percentage": 100.0
+            }
+        },
+        "Simulated flawed AI candidate": {
+            "typical_input": {
+                "total": 3,
+                "passed": 1,
+                "failed": 2,
+                "score_percentage": 33.33
+            },
+            "input_normalization": {
+                "total": 2,
+                "passed": 0,
+                "failed": 2,
+                "score_percentage": 0.0
+            },
+            "ambiguity_support": {
+                "total": 5,
+                "passed": 0,
+                "failed": 5,
+                "score_percentage": 0.0
+            },
+            "input_validation": {
+                "total": 3,
+                "passed": 0,
+                "failed": 3,
+                "score_percentage": 0.0
+            },
+            "edge_cases": {
+                "total": 2,
+                "passed": 2,
+                "failed": 0,
+                "score_percentage": 100.0
+            }
+        },
+        "Simulated IUPAC-capable candidate": {
+            "typical_input": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "input_normalization": {
+                "total": 2,
+                "passed": 2,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "ambiguity_support": {
+                "total": 5,
+                "passed": 5,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "input_validation": {
+                "total": 3,
+                "passed": 3,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "edge_cases": {
+                "total": 2,
+                "passed": 2,
+                "failed": 0,
+                "score_percentage": 100.0
+            }
+        }
+    }
+}

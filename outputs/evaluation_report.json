@@ -6,17 +6,24 @@
         {
             "evaluation_metadata": {
                 "candidate": "Trusted reference implementation",
-                "evaluated_at_utc": "2026-12-02T07:44:02.684148+00:00",
+                "evaluated_at_utc": "2026-12-02T08:08:56.573616+00:00",
                 "python_version": "3.14.10",
                 "evaluation_type": "DNA GC-content correctness",
-                "test_suite_version": "2.0",
-                "total_test_cases": 9
+                "test_suite_version": "3.0",
+                "dataset_name": "DNA GC Content Scientific Evaluation Dataset",
+                "dataset_version": "3.0",
+                "total_test_cases": 15
             },
             "summary": {
-                "total_tests": 9,
-                "passed": 9,
+                "total_tests": 15,
+                "passed": 15,
                 "failed": 0,
                 "score_percentage": 100.0
+            },
+            "reliability_metrics": {
+                "typical_input_accuracy": 100.0,
+                "robustness_score": 100.0,
+                "input_validation_score": 100.0
             },
             "category_scores": {
                 "typical_input": {
@@ -26,92 +33,211 @@
                     "score_percentage": 100.0
                 },
                 "input_normalization": {
-                    "total": 1,
-                    "passed": 1,
+                    "total": 2,
+                    "passed": 2,
                     "failed": 0,
                     "score_percentage": 100.0
                 },
                 "ambiguity_support": {
+                    "total": 5,
+                    "passed": 5,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_validation": {
                     "total": 3,
                     "passed": 3,
                     "failed": 0,
                     "score_percentage": 100.0
                 },
-                "input_validation": {
+                "edge_cases": {
                     "total": 2,
                     "passed": 2,
                     "failed": 0,
                     "score_percentage": 100.0
                 }
             },
+            "difficulty_scores": {
+                "beginner": {
+                    "total": 7,
+                    "passed": 7,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "intermediate": {
+                    "total": 5,
+                    "passed": 5,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "advanced": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                }
+            },
             "test_results": [
                 {
+                    "test_id": "DNA001",
                     "test_name": "balanced_dna",
+                    "description": "A DNA sequence containing equal GC and AT proportions.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA002",
                     "test_name": "gc_rich_dna",
+                    "description": "A sequence containing only guanine and cytosine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 100.0,
                     "actual": 100.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA003",
                     "test_name": "at_rich_dna",
+                    "description": "A sequence containing only adenine and thymine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 0.0,
                     "actual": 0.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA004",
                     "test_name": "lowercase_dna",
+                    "description": "A lowercase DNA sequence requiring case normalization.",
                     "category": "input_normalization",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA005",
                     "test_name": "iupac_r_ambiguity",
+                    "description": "A sequence containing the R purine ambiguity symbol.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 37.5,
                     "actual": 37.5,
                     "error": null
                 },
                 {
+                    "test_id": "DNA006",
                     "test_name": "iupac_s_and_w",
+                    "description": "A sequence containing S and W ambiguity symbols.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA007",
                     "test_name": "iupac_n_ambiguity",
+                    "description": "A sequence containing N, representing any nucleotide.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA008",
                     "test_name": "invalid_nucleotide",
+                    "description": "An invalid nucleotide symbol must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": "ValueError",
                     "actual": "ValueError",
                     "error": null
                 },
                 {
+                    "test_id": "DNA009",
                     "test_name": "empty_sequence",
+                    "description": "An empty DNA sequence must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                },
+                {
+                    "test_id": "DNA010",
+                    "test_name": "padded_lowercase_dna",
+                    "description": "A lowercase sequence with leading and trailing whitespace.",
+                    "category": "input_normalization",
+                    "difficulty": "intermediate",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA011",
+                    "test_name": "single_guanine",
+                    "description": "A single G nucleotide must produce 100 percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 100.0,
+                    "actual": 100.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA012",
+                    "test_name": "single_adenine",
+                    "description": "A single A nucleotide must produce zero percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA013",
+                    "test_name": "iupac_bdhv",
+                    "description": "Tests the B, D, H and V ambiguity symbols.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA014",
+                    "test_name": "mixed_iupac_sequence",
+                    "description": "Tests standard nucleotides together with an ambiguous N.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA015",
+                    "test_name": "internal_whitespace",
+                    "description": "Internal whitespace must not be silently accepted.",
+                    "category": "input_validation",
+                    "difficulty": "advanced",
                     "passed": true,
                     "expected": "ValueError",
                     "actual": "ValueError",
@@ -122,17 +248,24 @@
         {
             "evaluation_metadata": {
                 "candidate": "Simulated flawed AI candidate",
-                "evaluated_at_utc": "2026-12-02T07:44:02.685987+00:00",
+                "evaluated_at_utc": "2026-12-02T08:08:56.575932+00:00",
                 "python_version": "3.14.10",
                 "evaluation_type": "DNA GC-content correctness",
-                "test_suite_version": "2.0",
-                "total_test_cases": 9
+                "test_suite_version": "3.0",
+                "dataset_name": "DNA GC Content Scientific Evaluation Dataset",
+                "dataset_version": "3.0",
+                "total_test_cases": 15
             },
             "summary": {
-                "total_tests": 9,
-                "passed": 1,
-                "failed": 8,
-                "score_percentage": 11.11
+                "total_tests": 15,
+                "passed": 3,
+                "failed": 12,
+                "score_percentage": 20.0
+            },
+            "reliability_metrics": {
+                "typical_input_accuracy": 33.33,
+                "robustness_score": 16.67,
+                "input_validation_score": 0.0
             },
             "category_scores": {
                 "typical_input": {
@@ -142,113 +275,239 @@
                     "score_percentage": 33.33
                 },
                 "input_normalization": {
-                    "total": 1,
+                    "total": 2,
                     "passed": 0,
-                    "failed": 1,
+                    "failed": 2,
                     "score_percentage": 0.0
                 },
                 "ambiguity_support": {
+                    "total": 5,
+                    "passed": 0,
+                    "failed": 5,
+                    "score_percentage": 0.0
+                },
+                "input_validation": {
                     "total": 3,
                     "passed": 0,
                     "failed": 3,
                     "score_percentage": 0.0
                 },
-                "input_validation": {
+                "edge_cases": {
                     "total": 2,
+                    "passed": 2,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                }
+            },
+            "difficulty_scores": {
+                "beginner": {
+                    "total": 7,
+                    "passed": 3,
+                    "failed": 4,
+                    "score_percentage": 42.86
+                },
+                "intermediate": {
+                    "total": 5,
                     "passed": 0,
-                    "failed": 2,
+                    "failed": 5,
+                    "score_percentage": 0.0
+                },
+                "advanced": {
+                    "total": 3,
+                    "passed": 0,
+                    "failed": 3,
                     "score_percentage": 0.0
                 }
             },
             "test_results": [
                 {
+                    "test_id": "DNA001",
                     "test_name": "balanced_dna",
+                    "description": "A DNA sequence containing equal GC and AT proportions.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": false,
                     "expected": 50.0,
                     "actual": 25.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA002",
                     "test_name": "gc_rich_dna",
+                    "description": "A sequence containing only guanine and cytosine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": false,
                     "expected": 100.0,
                     "actual": 50.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA003",
                     "test_name": "at_rich_dna",
+                    "description": "A sequence containing only adenine and thymine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 0.0,
                     "actual": 0.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA004",
                     "test_name": "lowercase_dna",
+                    "description": "A lowercase DNA sequence requiring case normalization.",
                     "category": "input_normalization",
+                    "difficulty": "intermediate",
                     "passed": false,
                     "expected": 50.0,
                     "actual": 25.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA005",
                     "test_name": "iupac_r_ambiguity",
+                    "description": "A sequence containing the R purine ambiguity symbol.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": false,
                     "expected": 37.5,
                     "actual": 25.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA006",
                     "test_name": "iupac_s_and_w",
+                    "description": "A sequence containing S and W ambiguity symbols.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": false,
                     "expected": 50.0,
                     "actual": 0.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA007",
                     "test_name": "iupac_n_ambiguity",
+                    "description": "A sequence containing N, representing any nucleotide.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": false,
                     "expected": 50.0,
                     "actual": 0.0,
                     "error": "Result does not match the reference value."
                 },
                 {
+                    "test_id": "DNA008",
                     "test_name": "invalid_nucleotide",
+                    "description": "An invalid nucleotide symbol must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
                     "passed": false,
                     "expected": "ValueError",
                     "actual": 25.0,
                     "error": "Expected an exception, but the candidate returned a value."
                 },
                 {
+                    "test_id": "DNA009",
                     "test_name": "empty_sequence",
+                    "description": "An empty DNA sequence must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
                     "passed": false,
                     "expected": "ValueError",
                     "actual": "ZeroDivisionError",
                     "error": "Expected ValueError, but received ZeroDivisionError: division by zero"
+                },
+                {
+                    "test_id": "DNA010",
+                    "test_name": "padded_lowercase_dna",
+                    "description": "A lowercase sequence with leading and trailing whitespace.",
+                    "category": "input_normalization",
+                    "difficulty": "intermediate",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 25.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_id": "DNA011",
+                    "test_name": "single_guanine",
+                    "description": "A single G nucleotide must produce 100 percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 100.0,
+                    "actual": 100.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA012",
+                    "test_name": "single_adenine",
+                    "description": "A single A nucleotide must produce zero percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA013",
+                    "test_name": "iupac_bdhv",
+                    "description": "Tests the B, D, H and V ambiguity symbols.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 0.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_id": "DNA014",
+                    "test_name": "mixed_iupac_sequence",
+                    "description": "Tests standard nucleotides together with an ambiguous N.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 20.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_id": "DNA015",
+                    "test_name": "internal_whitespace",
+                    "description": "Internal whitespace must not be silently accepted.",
+                    "category": "input_validation",
+                    "difficulty": "advanced",
+                    "passed": false,
+                    "expected": "ValueError",
+                    "actual": 20.0,
+                    "error": "Expected an exception, but the candidate returned a value."
                 }
             ]
         },
         {
             "evaluation_metadata": {
                 "candidate": "Simulated IUPAC-capable candidate",
-                "evaluated_at_utc": "2026-12-02T07:44:02.686844+00:00",
+                "evaluated_at_utc": "2026-12-02T08:08:56.577029+00:00",
                 "python_version": "3.14.10",
                 "evaluation_type": "DNA GC-content correctness",
-                "test_suite_version": "2.0",
-                "total_test_cases": 9
+                "test_suite_version": "3.0",
+                "dataset_name": "DNA GC Content Scientific Evaluation Dataset",
+                "dataset_version": "3.0",
+                "total_test_cases": 15
             },
             "summary": {
-                "total_tests": 9,
-                "passed": 9,
+                "total_tests": 15,
+                "passed": 15,
                 "failed": 0,
                 "score_percentage": 100.0
+            },
+            "reliability_metrics": {
+                "typical_input_accuracy": 100.0,
+                "robustness_score": 100.0,
+                "input_validation_score": 100.0
             },
             "category_scores": {
                 "typical_input": {
@@ -258,92 +517,211 @@
                     "score_percentage": 100.0
                 },
                 "input_normalization": {
-                    "total": 1,
-                    "passed": 1,
+                    "total": 2,
+                    "passed": 2,
                     "failed": 0,
                     "score_percentage": 100.0
                 },
                 "ambiguity_support": {
+                    "total": 5,
+                    "passed": 5,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_validation": {
                     "total": 3,
                     "passed": 3,
                     "failed": 0,
                     "score_percentage": 100.0
                 },
-                "input_validation": {
+                "edge_cases": {
                     "total": 2,
                     "passed": 2,
                     "failed": 0,
                     "score_percentage": 100.0
                 }
             },
+            "difficulty_scores": {
+                "beginner": {
+                    "total": 7,
+                    "passed": 7,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "intermediate": {
+                    "total": 5,
+                    "passed": 5,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "advanced": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                }
+            },
             "test_results": [
                 {
+                    "test_id": "DNA001",
                     "test_name": "balanced_dna",
+                    "description": "A DNA sequence containing equal GC and AT proportions.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA002",
                     "test_name": "gc_rich_dna",
+                    "description": "A sequence containing only guanine and cytosine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 100.0,
                     "actual": 100.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA003",
                     "test_name": "at_rich_dna",
+                    "description": "A sequence containing only adenine and thymine.",
                     "category": "typical_input",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": 0.0,
                     "actual": 0.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA004",
                     "test_name": "lowercase_dna",
+                    "description": "A lowercase DNA sequence requiring case normalization.",
                     "category": "input_normalization",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA005",
                     "test_name": "iupac_r_ambiguity",
+                    "description": "A sequence containing the R purine ambiguity symbol.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 37.5,
                     "actual": 37.5,
                     "error": null
                 },
                 {
+                    "test_id": "DNA006",
                     "test_name": "iupac_s_and_w",
+                    "description": "A sequence containing S and W ambiguity symbols.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA007",
                     "test_name": "iupac_n_ambiguity",
+                    "description": "A sequence containing N, representing any nucleotide.",
                     "category": "ambiguity_support",
+                    "difficulty": "intermediate",
                     "passed": true,
                     "expected": 50.0,
                     "actual": 50.0,
                     "error": null
                 },
                 {
+                    "test_id": "DNA008",
                     "test_name": "invalid_nucleotide",
+                    "description": "An invalid nucleotide symbol must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
                     "passed": true,
                     "expected": "ValueError",
                     "actual": "ValueError",
                     "error": null
                 },
                 {
+                    "test_id": "DNA009",
                     "test_name": "empty_sequence",
+                    "description": "An empty DNA sequence must be rejected.",
                     "category": "input_validation",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                },
+                {
+                    "test_id": "DNA010",
+                    "test_name": "padded_lowercase_dna",
+                    "description": "A lowercase sequence with leading and trailing whitespace.",
+                    "category": "input_normalization",
+                    "difficulty": "intermediate",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA011",
+                    "test_name": "single_guanine",
+                    "description": "A single G nucleotide must produce 100 percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 100.0,
+                    "actual": 100.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA012",
+                    "test_name": "single_adenine",
+                    "description": "A single A nucleotide must produce zero percent GC content.",
+                    "category": "edge_cases",
+                    "difficulty": "beginner",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA013",
+                    "test_name": "iupac_bdhv",
+                    "description": "Tests the B, D, H and V ambiguity symbols.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA014",
+                    "test_name": "mixed_iupac_sequence",
+                    "description": "Tests standard nucleotides together with an ambiguous N.",
+                    "category": "ambiguity_support",
+                    "difficulty": "advanced",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_id": "DNA015",
+                    "test_name": "internal_whitespace",
+                    "description": "Internal whitespace must not be silently accepted.",
+                    "category": "input_validation",
+                    "difficulty": "advanced",
                     "passed": true,
                     "expected": "ValueError",
                     "actual": "ValueError",

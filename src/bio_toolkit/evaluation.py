@@ -3,68 +3,48 @@ import platform
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
 
-TEST_CASES = [
-    {
-        "name": "balanced_dna",
-        "category": "typical_input",
-        "sequence": "ATGC",
-        "expected": 50.0,
-    },
-    {
-        "name": "gc_rich_dna",
-        "category": "typical_input",
-        "sequence": "GGGCCC",
-        "expected": 100.0,
-    },
-    {
-        "name": "at_rich_dna",
-        "category": "typical_input",
-        "sequence": "ATAT",
-        "expected": 0.0,
-    },
-    {
-        "name": "lowercase_dna",
-        "category": "input_normalization",
-        "sequence": "atgc",
-        "expected": 50.0,
-    },
-    {
-        "name": "iupac_r_ambiguity",
-        "category": "ambiguity_support",
-        "sequence": "ATGR",
-        "expected": 37.5,
-    },
-    {
-        "name": "iupac_s_and_w",
-        "category": "ambiguity_support",
-        "sequence": "SSWW",
-        "expected": 50.0,
-    },
-    {
-        "name": "iupac_n_ambiguity",
-        "category": "ambiguity_support",
-        "sequence": "NNNN",
-        "expected": 50.0,
-    },
-    {
-        "name": "invalid_nucleotide",
-        "category": "input_validation",
-        "sequence": "ATGX",
-        "expected_exception": ValueError,
-    },
-    {
-        "name": "empty_sequence",
-        "category": "input_validation",
-        "sequence": "",
-        "expected_exception": ValueError,
-    },
-]
+
+DATASET = load_evaluation_dataset()
+TEST_CASES = DATASET["test_cases"]
+
+EXPECTED_EXCEPTIONS = {
+    "ValueError": ValueError
+}
+
+
+def calculate_group_scores(results, field):
+    """Calculate scores grouped by category or difficulty."""
+
+    grouped = defaultdict(lambda: {"total": 0, "passed": 0})
+
+    for result in results:
+        group_name = result[field]
+        grouped[group_name]["total"] += 1
+
+        if result["passed"]:
+            grouped[group_name]["passed"] += 1
+
+    scores = {}
+
+    for group_name, counts in grouped.items():
+        total = counts["total"]
+        passed = counts["passed"]
+
+        scores[group_name] = {
+            "total": total,
+            "passed": passed,
+            "failed": total - passed,
+            "score_percentage": round(passed / total * 100, 2),
+        }
+
+    return scores
 
 
 def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     """
-    Evaluate a trusted candidate against predefined DNA test cases.
+    Evaluate a trusted candidate against the scientific dataset.
 
     Do not use this function to execute untrusted code.
     Candidate code must be reviewed and trusted before evaluation.
@@ -77,8 +57,11 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
 
     for case in TEST_CASES:
         result = {
+            "test_id": case["id"],
             "test_name": case["name"],
+            "description": case["description"],
             "category": case["category"],
+            "difficulty": case["difficulty"],
             "passed": False,
             "expected": None,
             "actual": None,
@@ -89,7 +72,10 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             actual = candidate_function(case["sequence"])
 
             if "expected_exception" in case:
-                expected_exception = case["expected_exception"]
+                expected_exception = EXPECTED_EXCEPTIONS[
+                    case["expected_exception"]
+                ]
+
                 result["expected"] = expected_exception.__name__
                 result["actual"] = actual
                 result["error"] = (
@@ -113,7 +99,6 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
                         rel_tol=1e-9,
                         abs_tol=1e-9,
                     )
-
                 else:
                     result["error"] = (
                         "Candidate returned a non-numeric or out-of-range result."
@@ -126,7 +111,9 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
 
         except Exception as exc:
             if "expected_exception" in case:
-                expected_exception = case["expected_exception"]
+                expected_exception = EXPECTED_EXCEPTIONS[
+                    case["expected_exception"]
+                ]
 
                 result["expected"] = expected_exception.__name__
                 result["actual"] = type(exc).__name__
@@ -149,28 +136,34 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     passed = sum(item["passed"] for item in results)
     failed = total - passed
 
-    category_results = defaultdict(lambda: {"total": 0, "passed": 0})
+    category_scores = calculate_group_scores(results, "category")
+    difficulty_scores = calculate_group_scores(results, "difficulty")
 
-    for item in results:
-        category = category_results[item["category"]]
-        category["total"] += 1
+    typical_score = category_scores.get(
+        "typical_input", {"score_percentage": 0}
+    )["score_percentage"]
 
-        if item["passed"]:
-            category["passed"] += 1
+    validation_score = category_scores.get(
+        "input_validation", {"score_percentage": 0}
+    )["score_percentage"]
 
-    category_scores = {}
+    robustness_categories = [
+        "input_normalization",
+        "ambiguity_support",
+        "input_validation",
+        "edge_cases",
+    ]
 
-    for category, counts in category_results.items():
-        category_scores[category] = {
-            "total": counts["total"],
-            "passed": counts["passed"],
-            "failed": counts["total"] - counts["passed"],
-            "score_percentage": round(
-                counts["passed"] / counts["total"] * 100, 2
-            ),
-        }
+    robustness_results = [
+        item for item in results
+        if item["category"] in robustness_categories
+    ]
 
-    score = (passed / total) * 100 if total else 0.0
+    robustness_score = (
+        sum(item["passed"] for item in robustness_results)
+        / len(robustness_results) * 100
+        if robustness_results else 0.0
+    )
 
     return {
         "evaluation_metadata": {
@@ -178,15 +171,25 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
             "python_version": platform.python_version(),
             "evaluation_type": "DNA GC-content correctness",
-            "test_suite_version": "2.0",
+            "test_suite_version": "3.0",
+            "dataset_name": DATASET["dataset_name"],
+            "dataset_version": DATASET["dataset_version"],
             "total_test_cases": total,
         },
         "summary": {
             "total_tests": total,
             "passed": passed,
             "failed": failed,
-            "score_percentage": round(score, 2),
+            "score_percentage": round(
+                passed / total * 100, 2
+            ) if total else 0.0,
+        },
+        "reliability_metrics": {
+            "typical_input_accuracy": typical_score,
+            "robustness_score": round(robustness_score, 2),
+            "input_validation_score": validation_score,
         },
         "category_scores": category_scores,
+        "difficulty_scores": difficulty_scores,
         "test_results": results,
     }
