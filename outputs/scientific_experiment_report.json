@@ -1,0 +1,63 @@
+{
+    "schema_version": "1.0",
+    "experiment": {
+        "name": "Computational Biology Reproducibility Experiment",
+        "generated_at_utc": "2026-12-02T07:37:10.179084+00:00"
+    },
+    "metadata": {
+        "python_version": "3.14.10",
+        "operating_system": "Windows-11-10.0.26300-SP0",
+        "software_versions": {
+            "biopython": "1.88",
+            "numpy": "2.5.5",
+            "pandas": "3.1.2",
+            "scipy": "1.18.1",
+            "matplotlib": "3.11.2"
+        },
+        "random_seed": 42,
+        "input_data": {
+            "file_name": "sample_sequences.fasta",
+            "sha256": "a63bb30ec4b21b31e1f03e62cff9438c0bbfc2309f3f9327300e065c8c1f8479"
+        }
+    },
+    "configuration": {
+        "statistical_method": "mann_whitney",
+        "bootstrap_samples": 2000,
+        "random_seed": 42,
+        "input_format": "FASTA",
+        "sequence_type": "DNA",
+        "gc_content_policy": "Expected GC contribution for IUPAC ambiguity codes, assuming equal probability among represented nucleotides.",
+        "statistical_data": "Synthetic numerical observations for demonstration only."
+    },
+    "sequence_analysis": {
+        "total_sequences": 4,
+        "average_length": 17.5,
+        "average_gc_content": 54.17,
+        "maximum_length": 20,
+        "minimum_length": 16
+    },
+    "statistical_analysis": {
+        "test": "Mann-Whitney U test",
+        "statistic": 0.0,
+        "effect_size_name": "Rank-biserial correlation",
+        "effect_size": -1.0,
+        "hedges_g": null,
+        "effect_size_interpretation": "large",
+        "confidence_interval_95": [
+            -1.0,
+            -1.0
+        ],
+        "confidence_interval_method": "Percentile bootstrap for rank-biserial correlation",
+        "p_value": 0.0008989127881140897,
+        "group_a_mean": 13.0,
+        "group_b_mean": 21.5,
+        "group_a_std": 1.31,
+        "group_b_std": 1.6,
+        "group_a_size": 8,
+        "group_b_size": 8,
+        "mean_difference": -8.5,
+        "significant_at_0.05": true,
+        "interpretation": "Statistically significant difference detected.",
+        "significance_threshold": 0.05
+    }
+}
