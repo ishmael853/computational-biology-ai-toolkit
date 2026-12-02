@@ -1,5 +1,6 @@
 ﻿import math
 import platform
+from collections import defaultdict
 from datetime import datetime, timezone
 
 
@@ -29,6 +30,24 @@ TEST_CASES = [
         "expected": 50.0,
     },
     {
+        "name": "iupac_r_ambiguity",
+        "category": "ambiguity_support",
+        "sequence": "ATGR",
+        "expected": 37.5,
+    },
+    {
+        "name": "iupac_s_and_w",
+        "category": "ambiguity_support",
+        "sequence": "SSWW",
+        "expected": 50.0,
+    },
+    {
+        "name": "iupac_n_ambiguity",
+        "category": "ambiguity_support",
+        "sequence": "NNNN",
+        "expected": 50.0,
+    },
+    {
         "name": "invalid_nucleotide",
         "category": "input_validation",
         "sequence": "ATGX",
@@ -45,10 +64,14 @@ TEST_CASES = [
 
 def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     """
-    Evaluate a candidate function against predefined reference cases.
+    Evaluate a trusted candidate against predefined DNA test cases.
 
-    Candidate code must be trusted before it is imported and evaluated.
+    Do not use this function to execute untrusted code.
+    Candidate code must be reviewed and trusted before evaluation.
     """
+
+    if not callable(candidate_function):
+        raise TypeError("candidate_function must be callable.")
 
     results = []
 
@@ -66,9 +89,8 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             actual = candidate_function(case["sequence"])
 
             if "expected_exception" in case:
-                result["expected"] = (
-                    case["expected_exception"].__name__
-                )
+                expected_exception = case["expected_exception"]
+                result["expected"] = expected_exception.__name__
                 result["actual"] = actual
                 result["error"] = (
                     "Expected an exception, but the candidate returned a value."
@@ -76,7 +98,6 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
 
             else:
                 expected = case["expected"]
-
                 result["expected"] = expected
                 result["actual"] = actual
 
@@ -92,13 +113,16 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
                         rel_tol=1e-9,
                         abs_tol=1e-9,
                     )
+
                 else:
                     result["error"] = (
                         "Candidate returned a non-numeric or out-of-range result."
                     )
 
                 if not result["passed"] and result["error"] is None:
-                    result["error"] = "Result does not match the reference value."
+                    result["error"] = (
+                        "Result does not match the reference value."
+                    )
 
         except Exception as exc:
             if "expected_exception" in case:
@@ -106,7 +130,6 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
 
                 result["expected"] = expected_exception.__name__
                 result["actual"] = type(exc).__name__
-
                 result["passed"] = isinstance(exc, expected_exception)
 
                 if not result["passed"]:
@@ -114,6 +137,7 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
                         f"Expected {expected_exception.__name__}, "
                         f"but received {type(exc).__name__}: {exc}"
                     )
+
             else:
                 result["expected"] = case["expected"]
                 result["actual"] = type(exc).__name__
@@ -125,6 +149,27 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
     passed = sum(item["passed"] for item in results)
     failed = total - passed
 
+    category_results = defaultdict(lambda: {"total": 0, "passed": 0})
+
+    for item in results:
+        category = category_results[item["category"]]
+        category["total"] += 1
+
+        if item["passed"]:
+            category["passed"] += 1
+
+    category_scores = {}
+
+    for category, counts in category_results.items():
+        category_scores[category] = {
+            "total": counts["total"],
+            "passed": counts["passed"],
+            "failed": counts["total"] - counts["passed"],
+            "score_percentage": round(
+                counts["passed"] / counts["total"] * 100, 2
+            ),
+        }
+
     score = (passed / total) * 100 if total else 0.0
 
     return {
@@ -133,6 +178,8 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
             "python_version": platform.python_version(),
             "evaluation_type": "DNA GC-content correctness",
+            "test_suite_version": "2.0",
+            "total_test_cases": total,
         },
         "summary": {
             "total_tests": total,
@@ -140,5 +187,6 @@ def evaluate_candidate(candidate_function, candidate_name="AI candidate"):
             "failed": failed,
             "score_percentage": round(score, 2),
         },
+        "category_scores": category_scores,
         "test_results": results,
     }

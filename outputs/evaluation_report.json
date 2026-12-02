@@ -1,64 +1,355 @@
 {
-    "evaluation_metadata": {
-        "candidate": "Simulated AI-generated GC calculator",
-        "evaluated_at_utc": "2026-12-02T07:25:29.873110+00:00",
-        "python_version": "3.14.10",
-        "evaluation_type": "DNA GC-content correctness"
-    },
-    "summary": {
-        "total_tests": 6,
-        "passed": 1,
-        "failed": 5,
-        "score_percentage": 16.67
-    },
-    "test_results": [
+    "evaluation_suite": "Computational Biology AI Code Benchmark",
+    "suite_version": "2.0",
+    "candidate_count": 3,
+    "candidate_reports": [
         {
-            "test_name": "balanced_dna",
-            "category": "typical_input",
-            "passed": false,
-            "expected": 50.0,
-            "actual": 25.0,
-            "error": "Result does not match the reference value."
+            "evaluation_metadata": {
+                "candidate": "Trusted reference implementation",
+                "evaluated_at_utc": "2026-12-02T07:44:02.684148+00:00",
+                "python_version": "3.14.10",
+                "evaluation_type": "DNA GC-content correctness",
+                "test_suite_version": "2.0",
+                "total_test_cases": 9
+            },
+            "summary": {
+                "total_tests": 9,
+                "passed": 9,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "category_scores": {
+                "typical_input": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_normalization": {
+                    "total": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "ambiguity_support": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_validation": {
+                    "total": 2,
+                    "passed": 2,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                }
+            },
+            "test_results": [
+                {
+                    "test_name": "balanced_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "gc_rich_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 100.0,
+                    "actual": 100.0,
+                    "error": null
+                },
+                {
+                    "test_name": "at_rich_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_name": "lowercase_dna",
+                    "category": "input_normalization",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_r_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 37.5,
+                    "actual": 37.5,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_s_and_w",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_n_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "invalid_nucleotide",
+                    "category": "input_validation",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                },
+                {
+                    "test_name": "empty_sequence",
+                    "category": "input_validation",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                }
+            ]
         },
         {
-            "test_name": "gc_rich_dna",
-            "category": "typical_input",
-            "passed": false,
-            "expected": 100.0,
-            "actual": 50.0,
-            "error": "Result does not match the reference value."
+            "evaluation_metadata": {
+                "candidate": "Simulated flawed AI candidate",
+                "evaluated_at_utc": "2026-12-02T07:44:02.685987+00:00",
+                "python_version": "3.14.10",
+                "evaluation_type": "DNA GC-content correctness",
+                "test_suite_version": "2.0",
+                "total_test_cases": 9
+            },
+            "summary": {
+                "total_tests": 9,
+                "passed": 1,
+                "failed": 8,
+                "score_percentage": 11.11
+            },
+            "category_scores": {
+                "typical_input": {
+                    "total": 3,
+                    "passed": 1,
+                    "failed": 2,
+                    "score_percentage": 33.33
+                },
+                "input_normalization": {
+                    "total": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "score_percentage": 0.0
+                },
+                "ambiguity_support": {
+                    "total": 3,
+                    "passed": 0,
+                    "failed": 3,
+                    "score_percentage": 0.0
+                },
+                "input_validation": {
+                    "total": 2,
+                    "passed": 0,
+                    "failed": 2,
+                    "score_percentage": 0.0
+                }
+            },
+            "test_results": [
+                {
+                    "test_name": "balanced_dna",
+                    "category": "typical_input",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 25.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "gc_rich_dna",
+                    "category": "typical_input",
+                    "passed": false,
+                    "expected": 100.0,
+                    "actual": 50.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "at_rich_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_name": "lowercase_dna",
+                    "category": "input_normalization",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 25.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "iupac_r_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": false,
+                    "expected": 37.5,
+                    "actual": 25.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "iupac_s_and_w",
+                    "category": "ambiguity_support",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 0.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "iupac_n_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": false,
+                    "expected": 50.0,
+                    "actual": 0.0,
+                    "error": "Result does not match the reference value."
+                },
+                {
+                    "test_name": "invalid_nucleotide",
+                    "category": "input_validation",
+                    "passed": false,
+                    "expected": "ValueError",
+                    "actual": 25.0,
+                    "error": "Expected an exception, but the candidate returned a value."
+                },
+                {
+                    "test_name": "empty_sequence",
+                    "category": "input_validation",
+                    "passed": false,
+                    "expected": "ValueError",
+                    "actual": "ZeroDivisionError",
+                    "error": "Expected ValueError, but received ZeroDivisionError: division by zero"
+                }
+            ]
         },
         {
-            "test_name": "at_rich_dna",
-            "category": "typical_input",
-            "passed": true,
-            "expected": 0.0,
-            "actual": 0.0,
-            "error": null
-        },
-        {
-            "test_name": "lowercase_dna",
-            "category": "input_normalization",
-            "passed": false,
-            "expected": 50.0,
-            "actual": 25.0,
-            "error": "Result does not match the reference value."
-        },
-        {
-            "test_name": "invalid_nucleotide",
-            "category": "input_validation",
-            "passed": false,
-            "expected": "ValueError",
-            "actual": 25.0,
-            "error": "Expected an exception, but the candidate returned a value."
-        },
-        {
-            "test_name": "empty_sequence",
-            "category": "input_validation",
-            "passed": false,
-            "expected": "ValueError",
-            "actual": "ZeroDivisionError",
-            "error": "Expected ValueError, but received ZeroDivisionError: division by zero"
+            "evaluation_metadata": {
+                "candidate": "Simulated IUPAC-capable candidate",
+                "evaluated_at_utc": "2026-12-02T07:44:02.686844+00:00",
+                "python_version": "3.14.10",
+                "evaluation_type": "DNA GC-content correctness",
+                "test_suite_version": "2.0",
+                "total_test_cases": 9
+            },
+            "summary": {
+                "total_tests": 9,
+                "passed": 9,
+                "failed": 0,
+                "score_percentage": 100.0
+            },
+            "category_scores": {
+                "typical_input": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_normalization": {
+                    "total": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "ambiguity_support": {
+                    "total": 3,
+                    "passed": 3,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                },
+                "input_validation": {
+                    "total": 2,
+                    "passed": 2,
+                    "failed": 0,
+                    "score_percentage": 100.0
+                }
+            },
+            "test_results": [
+                {
+                    "test_name": "balanced_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "gc_rich_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 100.0,
+                    "actual": 100.0,
+                    "error": null
+                },
+                {
+                    "test_name": "at_rich_dna",
+                    "category": "typical_input",
+                    "passed": true,
+                    "expected": 0.0,
+                    "actual": 0.0,
+                    "error": null
+                },
+                {
+                    "test_name": "lowercase_dna",
+                    "category": "input_normalization",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_r_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 37.5,
+                    "actual": 37.5,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_s_and_w",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "iupac_n_ambiguity",
+                    "category": "ambiguity_support",
+                    "passed": true,
+                    "expected": 50.0,
+                    "actual": 50.0,
+                    "error": null
+                },
+                {
+                    "test_name": "invalid_nucleotide",
+                    "category": "input_validation",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                },
+                {
+                    "test_name": "empty_sequence",
+                    "category": "input_validation",
+                    "passed": true,
+                    "expected": "ValueError",
+                    "actual": "ValueError",
+                    "error": null
+                }
+            ]
         }
     ]
 }
