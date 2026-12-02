@@ -1,0 +1,58 @@
+﻿{
+  "schema_version": "1.0",
+  "dataset_name": "Scientific Reasoning Evaluation Dataset",
+  "description": "Illustrative rubric assessments for scientific explanations.",
+  "cases": [
+    {
+      "case_id": "RE001",
+      "title": "Correct interpretation of GC content",
+      "response_summary": "The response correctly calculates GC content and explains the result using the stated sequence.",
+      "assessment": {
+        "scores": {
+          "scientific_correctness": 5,
+          "reasoning_quality": 5,
+          "completeness": 4,
+          "reproducibility": 5
+        },
+        "error_categories": [],
+        "notes": "The calculation and interpretation are correct. A minor detail could improve completeness."
+      }
+    },
+    {
+      "case_id": "RE002",
+      "title": "Incorrect GC calculation",
+      "response_summary": "The response reports an incorrect GC percentage and draws a conclusion from that value.",
+      "assessment": {
+        "scores": {
+          "scientific_correctness": 1,
+          "reasoning_quality": 2,
+          "completeness": 3,
+          "reproducibility": 3
+        },
+        "error_categories": [
+          "incorrect_calculation",
+          "unsupported_conclusion"
+        ],
+        "notes": "The calculation should be checked against the actual nucleotide counts."
+      }
+    },
+    {
+      "case_id": "RE003",
+      "title": "Incomplete experimental methodology",
+      "response_summary": "The response gives a plausible interpretation but omits important method details and reproducibility information.",
+      "assessment": {
+        "scores": {
+          "scientific_correctness": 4,
+          "reasoning_quality": 3,
+          "completeness": 2,
+          "reproducibility": 1
+        },
+        "error_categories": [
+          "incomplete_explanation",
+          "reproducibility_issue"
+        ],
+        "notes": "The response should identify its method, assumptions, and relevant parameters."
+      }
+    }
+  ]
+}

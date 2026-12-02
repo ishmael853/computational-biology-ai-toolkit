@@ -1,0 +1,132 @@
+{
+  "report_version": "1.0",
+  "rubric_version": "1.0",
+  "case_count": 3,
+  "average_score_percentage": 64.33,
+  "cases": [
+    {
+      "case_id": "RE001",
+      "title": "Correct interpretation of GC content",
+      "response_summary": "The response correctly calculates GC content and explains the result using the stated sequence.",
+      "evaluation": {
+        "rubric_version": "1.0",
+        "dimension_results": {
+          "scientific_correctness": {
+            "score": 5.0,
+            "maximum_score": 5,
+            "weight_percentage": 40.0,
+            "weighted_contribution": 40.0
+          },
+          "reasoning_quality": {
+            "score": 5.0,
+            "maximum_score": 5,
+            "weight_percentage": 25.0,
+            "weighted_contribution": 25.0
+          },
+          "completeness": {
+            "score": 4.0,
+            "maximum_score": 5,
+            "weight_percentage": 20.0,
+            "weighted_contribution": 16.0
+          },
+          "reproducibility": {
+            "score": 5.0,
+            "maximum_score": 5,
+            "weight_percentage": 15.0,
+            "weighted_contribution": 15.0
+          }
+        },
+        "score_percentage": 96.0,
+        "quality_band": "excellent",
+        "error_categories": [],
+        "error_count": 0,
+        "notes": "The calculation and interpretation are correct. A minor detail could improve completeness."
+      }
+    },
+    {
+      "case_id": "RE002",
+      "title": "Incorrect GC calculation",
+      "response_summary": "The response reports an incorrect GC percentage and draws a conclusion from that value.",
+      "evaluation": {
+        "rubric_version": "1.0",
+        "dimension_results": {
+          "scientific_correctness": {
+            "score": 1.0,
+            "maximum_score": 5,
+            "weight_percentage": 40.0,
+            "weighted_contribution": 8.0
+          },
+          "reasoning_quality": {
+            "score": 2.0,
+            "maximum_score": 5,
+            "weight_percentage": 25.0,
+            "weighted_contribution": 10.0
+          },
+          "completeness": {
+            "score": 3.0,
+            "maximum_score": 5,
+            "weight_percentage": 20.0,
+            "weighted_contribution": 12.0
+          },
+          "reproducibility": {
+            "score": 3.0,
+            "maximum_score": 5,
+            "weight_percentage": 15.0,
+            "weighted_contribution": 9.0
+          }
+        },
+        "score_percentage": 39.0,
+        "quality_band": "poor",
+        "error_categories": [
+          "incorrect_calculation",
+          "unsupported_conclusion"
+        ],
+        "error_count": 2,
+        "notes": "The calculation should be checked against the actual nucleotide counts."
+      }
+    },
+    {
+      "case_id": "RE003",
+      "title": "Incomplete experimental methodology",
+      "response_summary": "The response gives a plausible interpretation but omits important method details and reproducibility information.",
+      "evaluation": {
+        "rubric_version": "1.0",
+        "dimension_results": {
+          "scientific_correctness": {
+            "score": 4.0,
+            "maximum_score": 5,
+            "weight_percentage": 40.0,
+            "weighted_contribution": 32.0
+          },
+          "reasoning_quality": {
+            "score": 3.0,
+            "maximum_score": 5,
+            "weight_percentage": 25.0,
+            "weighted_contribution": 15.0
+          },
+          "completeness": {
+            "score": 2.0,
+            "maximum_score": 5,
+            "weight_percentage": 20.0,
+            "weighted_contribution": 8.0
+          },
+          "reproducibility": {
+            "score": 1.0,
+            "maximum_score": 5,
+            "weight_percentage": 15.0,
+            "weighted_contribution": 3.0
+          }
+        },
+        "score_percentage": 58.0,
+        "quality_band": "poor",
+        "error_categories": [
+          "incomplete_explanation",
+          "reproducibility_issue"
+        ],
+        "error_count": 2,
+        "notes": "The response should identify its method, assumptions, and relevant parameters."
+      }
+    }
+  ],
+  "evaluation_notice": "Scores represent supplied rubric assessments. They are not independently verified scientific judgments."
+}
