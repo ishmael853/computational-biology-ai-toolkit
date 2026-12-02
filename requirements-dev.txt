@@ -1,0 +1,7 @@
+
+-r requirements.txt
+
+ruff==0.17.6
+mypy==2.4.1
+scipy-stubs==1.18.1.1
+pandas-stubs==3.1.0.261029
