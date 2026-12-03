@@ -1,0 +1,70 @@
+{
+  "model_metadata": {
+    "provider": "Example Provider",
+    "model_name": "Example Scientific Model",
+    "model_version": "1.0",
+    "prompt_version": "1.0"
+  },
+  "responses": [
+    {
+      "case_id": "DNA001",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA002",
+      "answer": 100.0
+    },
+    {
+      "case_id": "DNA003",
+      "answer": 0.0
+    },
+    {
+      "case_id": "DNA004",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA005",
+      "answer": 37.5
+    },
+    {
+      "case_id": "DNA006",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA007",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA008",
+      "error_type": "ValueError"
+    },
+    {
+      "case_id": "DNA009",
+      "error_type": "ValueError"
+    },
+    {
+      "case_id": "DNA010",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA011",
+      "answer": 100.0
+    },
+    {
+      "case_id": "DNA012",
+      "answer": 0.0
+    },
+    {
+      "case_id": "DNA013",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA014",
+      "answer": 50.0
+    },
+    {
+      "case_id": "DNA015",
+      "error_type": "ValueError"
+    }
+  ]
+}
