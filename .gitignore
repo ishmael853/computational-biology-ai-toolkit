@@ -18,3 +18,7 @@ __pycache__/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Coverage reports
+.coverage
+htmlcov/

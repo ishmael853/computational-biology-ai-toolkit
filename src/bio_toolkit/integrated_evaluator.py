@@ -43,11 +43,12 @@ def _validate_weights(code_weight, reasoning_weight):
         if not math.isfinite(value) or value < 0:
             raise ValueError(f"{name} must be finite and non-negative.")
 
-    if not math.isclose(code_weight + reasoning_weight, 1.0):
-        raise ValueError("Code and reasoning weights must add up to 1.0.")
-
+    # Check for zero weights before checking their sum.
     if code_weight == 0 and reasoning_weight == 0:
         raise ValueError("At least one weight must be greater than zero.")
+
+    if not math.isclose(code_weight + reasoning_weight, 1.0):
+        raise ValueError("Code and reasoning weights must add up to 1.0.")
 
 
 def _prepare_code_candidates(report):

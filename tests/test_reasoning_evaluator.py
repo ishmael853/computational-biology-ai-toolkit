@@ -4,6 +4,7 @@ import pytest
 
 from src.bio_toolkit.reasoning_evaluator import (
     RUBRIC_WEIGHTS,
+    _quality_band,
     evaluate_reasoning_dataset,
     evaluate_reasoning_dataset_file,
     evaluate_response,
@@ -233,3 +234,203 @@ def test_rejects_malformed_reasoning_report(tmp_path):
 
     with pytest.raises(ValueError, match="case_count must match"):
         save_reasoning_report(malformed_report, tmp_path / "invalid_report.json")
+
+
+def test_rejects_non_dictionary_scores():
+    with pytest.raises(TypeError, match="scores must be a dictionary"):
+        evaluate_response([])
+
+
+def test_rejects_non_list_error_categories():
+    with pytest.raises(TypeError, match="error_categories must be a list"):
+        evaluate_response(VALID_SCORES, error_categories="incorrect_calculation")
+
+
+def test_rejects_non_dictionary_dataset():
+    with pytest.raises(TypeError, match="Dataset must be a dictionary"):
+        validate_reasoning_dataset([])
+
+
+def test_rejects_unsupported_dataset_schema():
+    dataset = {"schema_version": "2.0", "cases": []}
+
+    with pytest.raises(ValueError, match="Unsupported or missing"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_missing_dataset_schema():
+    dataset = {"cases": [{"case_id": "RE001"}]}
+
+    with pytest.raises(ValueError, match="Unsupported or missing"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_non_list_dataset_cases():
+    dataset = {"schema_version": "1.0", "cases": "invalid"}
+
+    with pytest.raises(ValueError, match="non-empty cases list"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_non_dictionary_case():
+    dataset = {"schema_version": "1.0", "cases": ["invalid"]}
+
+    with pytest.raises(TypeError, match="must be a dictionary"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_missing_case_field():
+    dataset = {
+        "schema_version": "1.0",
+        "cases": [
+            {
+                "case_id": "RE001",
+                "title": "Example",
+                "assessment": {"scores": VALID_SCORES},
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="response_summary"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_empty_case_id():
+    dataset = {
+        "schema_version": "1.0",
+        "cases": [
+            {
+                "case_id": " ",
+                "title": "Example",
+                "response_summary": "Example response",
+                "assessment": {"scores": VALID_SCORES},
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="non-empty string"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_empty_case_title():
+    dataset = {
+        "schema_version": "1.0",
+        "cases": [
+            {
+                "case_id": "RE001",
+                "title": " ",
+                "response_summary": "Example response",
+                "assessment": {"scores": VALID_SCORES},
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="title must be a non-empty string"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_non_string_response_summary():
+    dataset = {
+        "schema_version": "1.0",
+        "cases": [
+            {
+                "case_id": "RE001",
+                "title": "Example",
+                "response_summary": 123,
+                "assessment": {"scores": VALID_SCORES},
+            }
+        ],
+    }
+
+    with pytest.raises(TypeError, match="response_summary must be a string"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_non_dictionary_assessment():
+    dataset = {
+        "schema_version": "1.0",
+        "cases": [
+            {
+                "case_id": "RE001",
+                "title": "Example",
+                "response_summary": "Example response",
+                "assessment": [],
+            }
+        ],
+    }
+
+    with pytest.raises(TypeError, match="assessment must be a dictionary"):
+        validate_reasoning_dataset(dataset)
+
+
+def test_rejects_malformed_json_dataset(tmp_path):
+    dataset_path = tmp_path / "malformed.json"
+    dataset_path.write_text("{invalid json", encoding="utf-8")
+
+    with pytest.raises(json.JSONDecodeError):
+        load_reasoning_dataset(dataset_path)
+
+
+def test_save_rejects_non_dictionary_report(tmp_path):
+    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+
+    with pytest.raises(TypeError, match="report must be a dictionary"):
+        save_reasoning_report([], tmp_path / "report.json")
+
+
+def test_save_rejects_missing_report_fields(tmp_path):
+    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+
+    with pytest.raises(ValueError, match="Report is missing fields"):
+        save_reasoning_report({}, tmp_path / "report.json")
+
+
+def test_save_rejects_non_list_cases(tmp_path):
+    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+
+    report = {
+        "report_version": "1.0",
+        "rubric_version": "1.0",
+        "case_count": 0,
+        "average_score_percentage": 0,
+        "cases": "invalid",
+    }
+
+    with pytest.raises(TypeError, match="cases must be a list"):
+        save_reasoning_report(report, tmp_path / "report.json")
+
+
+@pytest.mark.parametrize("invalid_count", [True, 1, -1])
+def test_save_rejects_invalid_case_count(tmp_path, invalid_count):
+    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+
+    report = {
+        "report_version": "1.0",
+        "rubric_version": "1.0",
+        "case_count": invalid_count,
+        "average_score_percentage": 50,
+        "cases": [],
+    }
+
+    with pytest.raises(ValueError, match="case_count must match"):
+        save_reasoning_report(report, tmp_path / "report.json")
+
+
+@pytest.mark.parametrize("invalid_average", [True, "50", -1, 101])
+def test_save_rejects_invalid_average_score(tmp_path, invalid_average):
+    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+
+    report = {
+        "report_version": "1.0",
+        "rubric_version": "1.0",
+        "case_count": 0,
+        "average_score_percentage": invalid_average,
+        "cases": [],
+    }
+
+    with pytest.raises(ValueError, match="average_score_percentage"):
+        save_reasoning_report(report, tmp_path / "report.json")
+
+
+def test_quality_band_fallback():
+    assert _quality_band(-1) == "poor"

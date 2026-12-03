@@ -38,5 +38,5 @@ jobs:
       - name: Run static type checks
         run: mypy src/bio_toolkit
 
-      - name: Run automated tests
-        run: pytest -v
+      - name: Run automated tests with coverage
+        run: pytest --cov=src.bio_toolkit --cov-report=term-missing --cov-fail-under=95

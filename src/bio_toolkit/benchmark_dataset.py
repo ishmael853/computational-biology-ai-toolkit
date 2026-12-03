@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASET_PATH = PROJECT_ROOT / "data" / "evaluation_dataset.json"
@@ -7,11 +8,22 @@ DATASET_PATH = PROJECT_ROOT / "data" / "evaluation_dataset.json"
 VALID_DIFFICULTIES = {"beginner", "intermediate", "advanced"}
 VALID_EXPECTED_EXCEPTIONS = {"ValueError"}
 
+REQUIRED_FIELDS = {
+    "id",
+    "name",
+    "description",
+    "category",
+    "difficulty",
+    "sequence",
+}
 
-def load_evaluation_dataset():
+
+def load_evaluation_dataset(
+    dataset_path: Path = DATASET_PATH,
+) -> dict[str, Any]:
     """Load and validate the structured scientific evaluation dataset."""
 
-    with DATASET_PATH.open("r", encoding="utf-8-sig") as file:
+    with dataset_path.open("r", encoding="utf-8-sig") as file:
         dataset = json.load(file)
 
     if not isinstance(dataset, dict):
@@ -24,40 +36,41 @@ def load_evaluation_dataset():
 
     identifiers = set()
 
-    for case in cases:
-        required_fields = {
-            "id",
-            "name",
-            "description",
-            "category",
-            "difficulty",
-            "sequence",
-        }
+    for index, case in enumerate(cases):
+        if not isinstance(case, dict):
+            raise ValueError(f"Test case at index {index} must be a JSON object.")
 
-        missing = required_fields - set(case)
+        missing = REQUIRED_FIELDS - set(case)
 
         if missing:
             raise ValueError(
                 f"Test case is missing fields: {', '.join(sorted(missing))}"
             )
 
-        if case["id"] in identifiers:
-            raise ValueError(f"Duplicate test case ID: {case['id']}")
+        case_id = case["id"]
 
-        identifiers.add(case["id"])
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError(
+                f"Test case at index {index} must have a non-empty string ID."
+            )
+
+        if case_id in identifiers:
+            raise ValueError(f"Duplicate test case ID: {case_id}")
+
+        identifiers.add(case_id)
 
         if case["difficulty"] not in VALID_DIFFICULTIES:
-            raise ValueError(f"Invalid difficulty level in {case['id']}.")
+            raise ValueError(f"Invalid difficulty level in {case_id}.")
 
         has_expected = "expected" in case
         has_exception = "expected_exception" in case
 
         if has_expected == has_exception:
-            raise ValueError(f"{case['id']} must contain exactly one expected outcome.")
+            raise ValueError(f"{case_id} must contain exactly one expected outcome.")
 
         if has_exception and (
             case["expected_exception"] not in VALID_EXPECTED_EXCEPTIONS
         ):
-            raise ValueError(f"Unsupported expected exception in {case['id']}.")
+            raise ValueError(f"Unsupported expected exception in {case_id}.")
 
     return dataset
