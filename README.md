@@ -286,3 +286,73 @@ LinkedIn: [linkedin.com/in/ishmael-mogwasi-96986a333](https://linkedin.com/in/is
 ## License
 
 This project is currently provided for educational, research, and portfolio demonstration purposes.
+
+
+## Local AI Model Evaluation with Ollama
+
+The toolkit supports evaluating real responses from locally hosted AI models through Ollama.
+
+### Supported integration
+
+- Provider: Ollama
+- Default model: `qwen2.5:1.5b`
+- API communication: HTTP using Python's standard library
+- Response format: Structured JSON
+- Benchmark dataset: 15 scientific DNA GC-content test cases
+- Evaluation: Numerical correctness and error classification
+
+### Setup
+
+1. Install Ollama from https://ollama.com/.
+2. Download the default model:
+
+```powershell
+ollama pull qwen2.5:1.5b
+```
+
+3. Confirm that Ollama is running:
+
+```powershell
+ollama list
+```
+
+### Run the external model benchmark
+
+From the project root, execute:
+
+```powershell
+python -c "from pathlib import Path; from src.bio_toolkit.ollama_benchmark_runner import run_ollama_benchmark; report = run_ollama_benchmark(output_path=Path('outputs/ollama_evaluation_report_v2.json')); print(report['summary'])"
+```
+
+The benchmark sends all 15 test cases to the local model, collects its structured responses, evaluates them against the reference dataset, and saves a JSON report.
+
+### Experimental results
+
+Real evaluation using `qwen2.5:1.5b` on December 4, 2026:
+
+| Prompt version | Passed | Failed | Accuracy |
+|---|---:|---:|---:|
+| v1 | 2 | 13 | 13.33% |
+| v2 | 1 | 14 | 6.67% |
+
+Both experiments received responses for all 15 test cases.
+
+### Experimental observations
+
+The model demonstrated limitations in:
+
+- Numerical GC-content calculations.
+- IUPAC nucleotide ambiguity handling.
+- Invalid sequence detection and error classification.
+
+Removing numerical examples from the prompt did not improve benchmark accuracy.
+
+These results are retained as experimental evidence rather than manually corrected or altered.
+
+### Evaluation limitations
+
+- The benchmark uses a small, hand-authored dataset of 15 cases.
+- Results represent one local model and should not be generalized to all AI models.
+- Prompt versions are experimental configurations, not independent scientific replications.
+- The evaluator assesses reported answers and error classifications; it does not execute model-generated code.
+- IUPAC ambiguity calculations use the project's documented equal-probability assumptions.

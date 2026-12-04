@@ -1,0 +1,196 @@
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+from src.bio_toolkit.benchmark_dataset import (
+    DATASET_PATH,
+    load_evaluation_dataset,
+)
+from src.bio_toolkit.external_model_evaluator import (
+    evaluate_model_responses,
+)
+from src.bio_toolkit.ollama_provider import (
+    DEFAULT_OLLAMA_MODEL,
+    DEFAULT_OLLAMA_URL,
+    OllamaProviderError,
+    generate_ollama_response,
+)
+
+DEFAULT_PROMPT_VERSION = "gc-content-v2"
+
+GC_CONTRIBUTIONS = """
+Use these GC contributions for each nucleotide:
+A=0, T=0, G=1, C=1,
+R=0.5, Y=0.5, K=0.5, M=0.5,
+S=1, W=0, B=2/3, V=2/3,
+D=1/3, H=1/3, N=0.5.
+
+Calculate the mean contribution across all sequence characters,
+then multiply by 100 and round to two decimal places.
+Treat the sequence as case-insensitive.
+Leading and trailing whitespace may be ignored.
+An empty sequence or a sequence containing unsupported characters
+must produce a ValueError classification.
+Internal whitespace is unsupported.
+"""
+
+
+def build_gc_prompt(case: dict[str, Any]) -> str:
+    """Build a benchmark prompt without revealing expected results."""
+
+    sequence = case.get("sequence")
+
+    if not isinstance(sequence, str):
+        raise ValueError("Benchmark case sequence must be a string.")
+
+    sequence_json = json.dumps(sequence)
+
+    return f"""
+You are completing a scientific DNA sequence analysis task.
+
+Task:
+Calculate the GC content percentage of the supplied DNA sequence.
+
+Scientific rules:
+{GC_CONTRIBUTIONS}
+
+Sequence:
+{sequence_json}
+
+Instructions:
+1. Convert the sequence to uppercase.
+2. Ignore leading and trailing whitespace only.
+3. Reject an empty sequence.
+4. Reject any character not included in the supported IUPAC nucleotide symbols.
+5. Look up the GC contribution of each nucleotide using the supplied table.
+6. Calculate the mean contribution across all sequence characters.
+7. Multiply the mean by 100 and round the result to two decimal places.
+8. If the sequence is invalid, classify the error as ValueError.
+9. Return exactly one JSON object.
+
+Response format:
+- For a valid sequence, return one key named "answer", containing a JSON number.
+- For an invalid sequence, return one key named "error_type", containing "ValueError".
+- Do not include explanations, Markdown, examples, or additional fields.
+""".strip()
+
+
+def parse_ollama_answer(content: str) -> dict[str, Any]:
+    """Parse and validate a model's structured benchmark response."""
+
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError, TypeError:
+        return {"error_type": "InvalidModelResponse"}
+
+    if not isinstance(parsed, dict):
+        return {"error_type": "InvalidModelResponse"}
+
+    if set(parsed) == {"answer"}:
+        answer = parsed["answer"]
+
+        if (
+            isinstance(answer, bool)
+            or not isinstance(answer, (int, float))
+            or (isinstance(answer, float) and not math.isfinite(answer))
+        ):
+            return {"error_type": "InvalidModelResponse"}
+
+        return {"answer": answer}
+
+    if set(parsed) == {"error_type"}:
+        error_type = parsed["error_type"]
+
+        if not isinstance(error_type, str) or not error_type.strip():
+            return {"error_type": "InvalidModelResponse"}
+
+        return {"error_type": error_type}
+
+    return {"error_type": "InvalidModelResponse"}
+
+
+def run_ollama_benchmark(
+    model_name: str = DEFAULT_OLLAMA_MODEL,
+    base_url: str = DEFAULT_OLLAMA_URL,
+    dataset_path: Path = DATASET_PATH,
+    output_path: Path | None = None,
+    timeout: int = 120,
+) -> dict[str, Any]:
+    """
+    Run the scientific evaluation dataset against a local Ollama model.
+
+    Model responses are evaluated by the existing external evaluator.
+    Generated code is never executed.
+    """
+
+    if not isinstance(model_name, str) or not model_name.strip():
+        raise ValueError("model_name must be a non-empty string.")
+
+    if not isinstance(base_url, str) or not base_url.strip():
+        raise ValueError("base_url must be a non-empty string.")
+
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+        raise ValueError("timeout must be a positive integer.")
+
+    dataset_data = load_evaluation_dataset(dataset_path)
+    dataset = dataset_data["test_cases"]
+
+    responses: list[dict[str, Any]] = []
+
+    for case in dataset:
+        case_id = case["id"]
+        prompt = build_gc_prompt(case)
+
+        try:
+            provider_response = generate_ollama_response(
+                prompt=prompt,
+                model_name=model_name,
+                base_url=base_url,
+                timeout=timeout,
+            )
+
+            content = provider_response["message"]["content"]
+            parsed_answer = parse_ollama_answer(content)
+
+        except OllamaProviderError:
+            parsed_answer = {"error_type": "ProviderError"}
+
+        responses.append(
+            {
+                "case_id": case_id,
+                **parsed_answer,
+            }
+        )
+
+    model_metadata = {
+        "provider": "Ollama",
+        "model_name": model_name,
+        "prompt_version": DEFAULT_PROMPT_VERSION,
+    }
+
+    report = evaluate_model_responses(
+        model_metadata=model_metadata,
+        responses=responses,
+        dataset_path=dataset_path,
+    )
+
+    report["execution"] = {
+        "provider": "Ollama",
+        "model_name": model_name,
+        "base_url": base_url,
+        "prompt_version": DEFAULT_PROMPT_VERSION,
+        "cases_submitted": len(responses),
+        "dataset_cases": len(dataset),
+    }
+
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        output_path.write_text(
+            json.dumps(report, indent=4, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    return report
