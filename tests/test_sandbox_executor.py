@@ -1,0 +1,411 @@
+"""Tests for the secure Docker sandbox executor."""
+
+import io
+import subprocess
+from unittest.mock import patch
+
+import pytest
+
+from src.bio_toolkit.sandbox_executor import (
+    DEFAULT_SANDBOX_IMAGE,
+    MAX_OUTPUT_BYTES,
+    DockerExecutionResult,
+    SandboxExecutionError,
+    _BoundedOutputCollector,
+    _cleanup_container,
+    execute_python_code,
+)
+
+
+class RecordingStdin(io.BytesIO):
+    """Record written input even after the stream is closed."""
+
+    def __init__(self):
+        super().__init__()
+        self.closed_value = b""
+
+    def close(self):
+        self.closed_value = super().getvalue()
+        super().close()
+
+    def getvalue(self):
+        if self.closed:
+            return self.closed_value
+        return super().getvalue()
+
+
+class FakeProcess:
+    """Simulate a Docker subprocess."""
+
+    def __init__(
+        self,
+        stdout: bytes = b"",
+        stderr: bytes = b"",
+        returncode: int = 0,
+        timeout: bool = False,
+    ):
+        self.stdin = RecordingStdin()
+        self.stdout = io.BytesIO(stdout)
+        self.stderr = io.BytesIO(stderr)
+        self.returncode = returncode
+        self.timeout = timeout
+        self.wait_calls = 0
+        self.killed = False
+
+    def wait(self, timeout=None):
+        self.wait_calls += 1
+
+        if self.timeout and self.wait_calls == 1:
+            raise subprocess.TimeoutExpired("docker", timeout)
+
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+
+
+def mock_process(process):
+    return patch(
+        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        return_value=process,
+    )
+
+
+def test_successful_execution():
+    process = FakeProcess(stdout=b"Hello sandbox\n")
+
+    with mock_process(process) as mock_popen:
+        result = execute_python_code("print('Hello sandbox')")
+
+    assert result.stdout == "Hello sandbox\n"
+    assert result.stderr == ""
+    assert result.returncode == 0
+    assert result.timed_out is False
+    assert result.output_truncated is False
+    assert result.duration_seconds >= 0
+    mock_popen.assert_called_once()
+
+
+def test_execution_returns_structured_result():
+    process = FakeProcess(stdout=b"42\n")
+
+    with mock_process(process):
+        result = execute_python_code("print(42)")
+
+    assert isinstance(result, DockerExecutionResult)
+
+
+def test_execution_captures_stderr():
+    process = FakeProcess(
+        stderr=b"NameError: undefined variable\n",
+        returncode=1,
+    )
+
+    with mock_process(process):
+        result = execute_python_code("print(undefined_variable)")
+
+    assert "NameError" in result.stderr
+    assert result.returncode == 1
+
+
+def test_execution_handles_nonzero_exit_code():
+    process = FakeProcess(returncode=2)
+
+    with mock_process(process):
+        result = execute_python_code("raise SystemExit(2)")
+
+    assert result.returncode == 2
+    assert result.timed_out is False
+
+
+def test_execution_passes_source_code_through_stdin():
+    process = FakeProcess()
+
+    with mock_process(process):
+        execute_python_code("print('test')")
+
+    assert process.stdin.getvalue() == b"print('test')"
+    assert process.stdin.closed
+
+
+def test_timeout_kills_process_and_removes_container():
+    process = FakeProcess(timeout=True)
+
+    with (
+        mock_process(process),
+        patch("src.bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+    ):
+        result = execute_python_code(
+            "while True: pass",
+            timeout_seconds=1,
+        )
+
+    assert result.timed_out is True
+    assert result.returncode == -1
+    assert process.killed is True
+    assert process.wait_calls == 2
+    mock_cleanup.assert_called_once()
+    assert mock_cleanup.call_args.args[0].startswith("bio-ai-exec-")
+
+
+def test_timeout_returns_partial_output():
+    process = FakeProcess(
+        stdout=b"partial output",
+        stderr=b"partial error",
+        timeout=True,
+    )
+
+    with (
+        mock_process(process),
+        patch("src.bio_toolkit.sandbox_executor._cleanup_container"),
+    ):
+        result = execute_python_code(
+            "while True: pass",
+            timeout_seconds=1,
+        )
+
+    assert result.stdout == "partial output"
+    assert result.stderr == "partial error"
+
+
+def test_output_collector_respects_limit():
+    collector = _BoundedOutputCollector(
+        io.BytesIO(b"abcdefghij"),
+        limit=5,
+    )
+
+    collector.collect()
+
+    assert collector.get_text() == "abcde"
+    assert collector.was_truncated() is True
+
+
+def test_output_collector_does_not_mark_exact_limit_as_truncated():
+    collector = _BoundedOutputCollector(
+        io.BytesIO(b"abcde"),
+        limit=5,
+    )
+
+    collector.collect()
+
+    assert collector.get_text() == "abcde"
+    assert collector.was_truncated() is False
+
+
+def test_output_collector_handles_empty_stream():
+    collector = _BoundedOutputCollector(io.BytesIO(b""), limit=5)
+
+    collector.collect()
+
+    assert collector.get_text() == ""
+    assert collector.was_truncated() is False
+
+
+def test_stdout_output_limit_is_enforced():
+    process = FakeProcess(stdout=b"A" * (MAX_OUTPUT_BYTES + 100))
+
+    with mock_process(process):
+        result = execute_python_code("print('test')")
+
+    assert len(result.stdout.encode("utf-8")) == MAX_OUTPUT_BYTES
+    assert result.output_truncated is True
+
+
+def test_stderr_output_limit_is_enforced():
+    process = FakeProcess(stderr=b"E" * (MAX_OUTPUT_BYTES + 100))
+
+    with mock_process(process):
+        result = execute_python_code("print('test')")
+
+    assert len(result.stderr.encode("utf-8")) == MAX_OUTPUT_BYTES
+    assert result.output_truncated is True
+
+
+def test_output_truncation_is_detected_across_both_streams():
+    process = FakeProcess(
+        stdout=b"A" * (MAX_OUTPUT_BYTES + 1),
+        stderr=b"B" * (MAX_OUTPUT_BYTES + 1),
+    )
+
+    with mock_process(process):
+        result = execute_python_code("print('test')")
+
+    assert result.output_truncated is True
+
+
+@pytest.mark.parametrize("source_code", ["", " ", "\n\t"])
+def test_empty_source_code_is_rejected(source_code):
+    with pytest.raises(ValueError, match="cannot be empty"):
+        execute_python_code(source_code)
+
+
+def test_non_string_source_code_is_rejected():
+    with pytest.raises(TypeError, match="must be a string"):
+        execute_python_code(None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "timeout",
+    [0, -1, 61, float("inf"), float("-inf"), float("nan")],
+)
+def test_invalid_timeout_is_rejected(timeout):
+    with pytest.raises(ValueError):
+        execute_python_code("print('test')", timeout_seconds=timeout)
+
+
+@pytest.mark.parametrize("timeout", ["10", None, True])
+def test_non_numeric_timeout_is_rejected(timeout):
+    with pytest.raises(TypeError, match="must be a number"):
+        execute_python_code(
+            "print('test')",
+            timeout_seconds=timeout,  # type: ignore[arg-type]
+        )
+
+
+def test_docker_not_found_raises_sandbox_error():
+    with patch(
+        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        side_effect=FileNotFoundError,
+    ):
+        with pytest.raises(SandboxExecutionError, match="Docker executable"):
+            execute_python_code("print('test')")
+
+
+def test_docker_os_error_raises_sandbox_error():
+    with patch(
+        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        side_effect=OSError("Docker unavailable"),
+    ):
+        with pytest.raises(SandboxExecutionError, match="Unable to start Docker"):
+            execute_python_code("print('test')")
+
+
+def test_docker_command_enforces_security_options():
+    process = FakeProcess()
+
+    with mock_process(process) as mock_popen:
+        execute_python_code("print('ok')")
+
+    command = mock_popen.call_args.args[0]
+    kwargs = mock_popen.call_args.kwargs
+
+    assert command[0] == "docker"
+    assert "--network" in command
+    assert command[command.index("--network") + 1] == "none"
+    assert "--memory" in command
+    assert command[command.index("--memory") + 1] == "128m"
+    assert "--cpus" in command
+    assert command[command.index("--cpus") + 1] == "0.5"
+    assert "--pids-limit" in command
+    assert command[command.index("--pids-limit") + 1] == "32"
+    assert "--read-only" in command
+    assert "--cap-drop" in command
+    assert command[command.index("--cap-drop") + 1] == "ALL"
+    assert "--security-opt" in command
+    assert command[command.index("--security-opt") + 1] == "no-new-privileges"
+    assert "--user" in command
+    assert command[command.index("--user") + 1] == "10001:10001"
+    assert DEFAULT_SANDBOX_IMAGE in command
+    assert "--pull=never" in command
+    assert "--name" in command
+    assert command[-3:] == ["python", "-I", "-"]
+
+    assert kwargs["shell"] is False
+    assert kwargs["stdin"] == subprocess.PIPE
+    assert kwargs["stdout"] == subprocess.PIPE
+    assert kwargs["stderr"] == subprocess.PIPE
+
+
+def test_docker_command_does_not_mount_host_directories():
+    process = FakeProcess()
+
+    with mock_process(process) as mock_popen:
+        execute_python_code("print('ok')")
+
+    command = mock_popen.call_args.args[0]
+
+    assert not any(argument in command for argument in ["--mount", "-v"])
+    assert "--volume" not in command
+    assert "--privileged" not in command
+
+
+def test_docker_command_uses_interactive_stdin_without_tty():
+    process = FakeProcess()
+
+    with mock_process(process) as mock_popen:
+        execute_python_code("print('ok')")
+
+    command = mock_popen.call_args.args[0]
+
+    assert "--interactive" in command
+    assert "--tty" not in command
+
+
+def test_cleanup_removes_container():
+    with patch("src.bio_toolkit.sandbox_executor.subprocess.run") as mock_run:
+        _cleanup_container("bio-ai-exec-test")
+
+    mock_run.assert_called_once_with(
+        ["docker", "rm", "--force", "bio-ai-exec-test"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+        shell=False,
+    )
+
+
+def test_cleanup_suppresses_docker_errors():
+    with patch(
+        "src.bio_toolkit.sandbox_executor.subprocess.run",
+        side_effect=OSError("Docker unavailable"),
+    ):
+        _cleanup_container("bio-ai-exec-test")
+
+
+def test_cleanup_suppresses_subprocess_errors():
+    with patch(
+        "src.bio_toolkit.sandbox_executor.subprocess.run",
+        side_effect=subprocess.TimeoutExpired("docker rm", 10),
+    ):
+        _cleanup_container("bio-ai-exec-test")
+
+
+def test_broken_pipe_during_source_submission():
+    process = FakeProcess()
+
+    with (
+        mock_process(process),
+        patch.object(
+            process.stdin,
+            "write",
+            side_effect=BrokenPipeError("Pipe closed"),
+        ),
+    ):
+        result = execute_python_code("print('test')")
+
+    assert result.timed_out is False
+    assert result.returncode == 0
+
+
+def test_broken_pipe_and_stdin_close_error_are_handled():
+    process = FakeProcess()
+
+    with (
+        mock_process(process),
+        patch.object(
+            process.stdin,
+            "write",
+            side_effect=BrokenPipeError("Pipe closed"),
+        ),
+        patch.object(
+            process.stdin,
+            "close",
+            side_effect=OSError("Pipe already closed"),
+        ),
+    ):
+        result = execute_python_code("print('test')")
+
+    assert result.timed_out is False
+    assert result.returncode == 0
