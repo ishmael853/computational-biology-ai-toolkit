@@ -9,14 +9,26 @@ import time
 import uuid
 from dataclasses import dataclass
 
+from src.bio_toolkit.sandbox_config import (
+    DEFAULT_RESOURCE_LIMITS,
+    SandboxResourceLimits,
+)
+
 DEFAULT_SANDBOX_IMAGE = "bio-ai-sandbox:1.0"
 DEFAULT_TIMEOUT_SECONDS = 10.0
-MAX_TIMEOUT_SECONDS = 60.0
-MAX_OUTPUT_BYTES = 64 * 1024
+MAX_TIMEOUT_SECONDS = DEFAULT_RESOURCE_LIMITS.max_timeout_seconds
+MAX_OUTPUT_BYTES = DEFAULT_RESOURCE_LIMITS.max_output_bytes
 
 
 class SandboxExecutionError(RuntimeError):
     """Raised when the Docker sandbox cannot execute a request."""
+
+
+class _DefaultTimeout:
+    """Sentinel indicating that the caller omitted the timeout."""
+
+
+_DEFAULT_TIMEOUT = _DefaultTimeout()
 
 
 @dataclass(frozen=True)
@@ -81,9 +93,52 @@ def _cleanup_container(container_name: str) -> None:
         pass
 
 
+def _build_docker_command(
+    container_name: str,
+    resource_limits: SandboxResourceLimits,
+) -> list[str]:
+    """Build a Docker command using validated resource limits."""
+    temporary_storage = (
+        f"/tmp:rw,noexec,nosuid,nodev,"
+        f"size={resource_limits.temporary_storage_megabytes}m"
+    )
+
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        container_name,
+        "--interactive",
+        "--pull=never",
+        "--network",
+        "none",
+        "--memory",
+        f"{resource_limits.memory_megabytes}m",
+        "--cpus",
+        f"{resource_limits.cpu_cores:g}",
+        "--pids-limit",
+        str(resource_limits.max_processes),
+        "--read-only",
+        "--tmpfs",
+        temporary_storage,
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--user",
+        "10001:10001",
+        DEFAULT_SANDBOX_IMAGE,
+        "python",
+        "-I",
+        "-",
+    ]
+
+
 def execute_python_code(
     source_code: str,
-    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: float | _DefaultTimeout = _DEFAULT_TIMEOUT,
+    resource_limits: SandboxResourceLimits = DEFAULT_RESOURCE_LIMITS,
 ) -> DockerExecutionResult:
     """Execute Python source code inside a restricted Docker container.
 
@@ -96,6 +151,15 @@ def execute_python_code(
     if not source_code.strip():
         raise ValueError("source_code cannot be empty")
 
+    if not isinstance(resource_limits, SandboxResourceLimits):
+        raise TypeError("resource_limits must be SandboxResourceLimits")
+
+    if isinstance(timeout_seconds, _DefaultTimeout):
+        timeout_seconds = min(
+            DEFAULT_TIMEOUT_SECONDS,
+            resource_limits.max_timeout_seconds,
+        )
+
     if isinstance(timeout_seconds, bool) or not isinstance(
         timeout_seconds, (int, float)
     ):
@@ -104,41 +168,15 @@ def execute_python_code(
     if not math.isfinite(timeout_seconds):
         raise ValueError("timeout_seconds must be finite")
 
-    if timeout_seconds <= 0 or timeout_seconds > MAX_TIMEOUT_SECONDS:
-        raise ValueError(f"timeout_seconds must be between 0 and {MAX_TIMEOUT_SECONDS}")
+    if timeout_seconds <= 0 or timeout_seconds > resource_limits.max_timeout_seconds:
+        raise ValueError(
+            "timeout_seconds must be greater than 0 and no greater than "
+            f"{resource_limits.max_timeout_seconds}"
+        )
 
     container_name = f"bio-ai-exec-{uuid.uuid4().hex}"
 
-    command = [
-        "docker",
-        "run",
-        "--rm",
-        "--name",
-        container_name,
-        "--interactive",
-        "--pull=never",
-        "--network",
-        "none",
-        "--memory",
-        "128m",
-        "--cpus",
-        "0.5",
-        "--pids-limit",
-        "32",
-        "--read-only",
-        "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,size=16m",
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
-        "--user",
-        "10001:10001",
-        DEFAULT_SANDBOX_IMAGE,
-        "python",
-        "-I",
-        "-",
-    ]
+    command = _build_docker_command(container_name, resource_limits)
 
     started_at = time.monotonic()
 
@@ -162,8 +200,14 @@ def execute_python_code(
     assert process.stdout is not None
     assert process.stderr is not None
 
-    stdout_collector = _BoundedOutputCollector(process.stdout)
-    stderr_collector = _BoundedOutputCollector(process.stderr)
+    stdout_collector = _BoundedOutputCollector(
+        process.stdout,
+        resource_limits.max_output_bytes,
+    )
+    stderr_collector = _BoundedOutputCollector(
+        process.stderr,
+        resource_limits.max_output_bytes,
+    )
 
     stdout_thread = threading.Thread(
         target=stdout_collector.collect,

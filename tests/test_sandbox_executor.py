@@ -1,11 +1,10 @@
-"""Tests for the secure Docker sandbox executor."""
-
 import io
 import subprocess
 from unittest.mock import patch
 
 import pytest
 
+from src.bio_toolkit.sandbox_config import SandboxResourceLimits
 from src.bio_toolkit.sandbox_executor import (
     DEFAULT_SANDBOX_IMAGE,
     MAX_OUTPUT_BYTES,
@@ -409,3 +408,116 @@ def test_broken_pipe_and_stdin_close_error_are_handled():
 
     assert result.timed_out is False
     assert result.returncode == 0
+
+
+def test_custom_resource_limits_are_passed_to_docker():
+    process = FakeProcess()
+
+    limits = SandboxResourceLimits(
+        memory_megabytes=256,
+        cpu_cores=1.5,
+        max_processes=64,
+        temporary_storage_megabytes=32,
+    )
+
+    with mock_process(process) as mock_popen:
+        execute_python_code(
+            "print('custom limits')",
+            resource_limits=limits,
+        )
+
+    command = mock_popen.call_args.args[0]
+
+    assert command[command.index("--memory") + 1] == "256m"
+    assert command[command.index("--cpus") + 1] == "1.5"
+    assert command[command.index("--pids-limit") + 1] == "64"
+    assert (
+        command[command.index("--tmpfs") + 1] == "/tmp:rw,noexec,nosuid,nodev,size=32m"
+    )
+
+
+def test_custom_output_limit_is_enforced():
+    limits = SandboxResourceLimits(max_output_bytes=1024)
+    process = FakeProcess(stdout=b"A" * 1500)
+
+    with mock_process(process):
+        result = execute_python_code(
+            "print('test')",
+            resource_limits=limits,
+        )
+
+    assert len(result.stdout.encode("utf-8")) == 1024
+    assert result.output_truncated is True
+
+
+def test_custom_stderr_output_limit_is_enforced():
+    limits = SandboxResourceLimits(max_output_bytes=2048)
+    process = FakeProcess(stderr=b"E" * 3000)
+
+    with mock_process(process):
+        result = execute_python_code(
+            "print('test')",
+            resource_limits=limits,
+        )
+
+    assert len(result.stderr.encode("utf-8")) == 2048
+    assert result.output_truncated is True
+
+
+def test_timeout_cannot_exceed_custom_maximum():
+    limits = SandboxResourceLimits(max_timeout_seconds=5)
+
+    with pytest.raises(ValueError, match="no greater than 5"):
+        execute_python_code(
+            "print('test')",
+            timeout_seconds=6,
+            resource_limits=limits,
+        )
+
+
+def test_custom_maximum_timeout_is_accepted():
+    limits = SandboxResourceLimits(max_timeout_seconds=5)
+    process = FakeProcess()
+
+    with mock_process(process) as mock_popen:
+        result = execute_python_code(
+            "print('test')",
+            timeout_seconds=5,
+            resource_limits=limits,
+        )
+
+    assert result.timed_out is False
+    mock_popen.assert_called_once()
+
+
+def test_invalid_resource_configuration_type_is_rejected():
+    with pytest.raises(TypeError, match="resource_limits"):
+        execute_python_code(
+            "print('test')",
+            resource_limits=None,  # type: ignore[arg-type]
+        )
+
+
+def test_custom_resource_limits_preserve_security_options():
+    limits = SandboxResourceLimits(
+        memory_megabytes=256,
+        cpu_cores=1.0,
+        max_processes=64,
+        temporary_storage_megabytes=32,
+    )
+    process = FakeProcess()
+
+    with mock_process(process) as mock_popen:
+        execute_python_code(
+            "print('secure')",
+            resource_limits=limits,
+        )
+
+    command = mock_popen.call_args.args[0]
+
+    assert command[command.index("--network") + 1] == "none"
+    assert "--read-only" in command
+    assert command[command.index("--cap-drop") + 1] == "ALL"
+    assert command[command.index("--security-opt") + 1] == "no-new-privileges"
+    assert command[command.index("--user") + 1] == "10001:10001"
+    assert not any(argument in command for argument in ["--mount", "-v", "--volume"])
