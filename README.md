@@ -3,7 +3,6 @@
 [![CI](https://github.com/ishmael853/computational-biology-ai-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/ishmael853/computational-biology-ai-toolkit/actions/workflows/ci.yml)
 ![Python 3.14](https://img.shields.io/badge/Python-3.14-blue)
 ![Tests](https://img.shields.io/badge/Testing-Pytest-green)
-![Coverage](https://img.shields.io/badge/Coverage-98%25-brightgreen)
 ![License](https://img.shields.io/badge/License-Educational%20%2F%20Research-lightgrey)
 
 A Python-based computational biology and scientific AI evaluation toolkit combining biological sequence analysis, statistical computing, scientific reasoning assessment, external model evaluation, and secure execution of AI-generated Python code.
@@ -22,6 +21,7 @@ The project explores how structured scientific benchmarks can be used to assess 
 - [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
 - [Installation](#installation)
+- [Environment Configuration](#environment-configuration)
 - [Running the Toolkit](#running-the-toolkit)
 - [Reproducible Demonstrations](docs/reproducible-demonstrations.md)
 - [External AI Model Evaluation](#external-ai-model-evaluation-with-ollama)
@@ -32,6 +32,8 @@ The project explores how structured scientific benchmarks can be used to assess 
 - [Scientific Methodology and Limitations](#scientific-methodology-and-limitations)
 - [Future Development](#future-development)
 - [Author](#author)
+
+---
 
 ## Project Overview
 
@@ -71,6 +73,8 @@ The toolkit combines scientific code evaluation, reasoning assessment, error cla
 
 ![GC content visualization](docs/images/gc_content.png)
 
+---
+
 ## Key Features
 
 ### 1. Computational Biology
@@ -89,6 +93,7 @@ The toolkit combines scientific code evaluation, reasoning assessment, error cla
 - Structured scientific experiment reports.
 - Reproducibility metadata.
 - SHA-256 input file hashing.
+- Packaged benchmark dataset resources.
 
 ### 3. Statistical Analysis
 
@@ -163,6 +168,24 @@ Execution controls include:
 
 Scientific validation is performed against trusted test cases outside the generated candidate's control.
 
+### 9. Python Packaging and Configuration
+
+The toolkit uses a modern Python packaging structure.
+
+Features include:
+
+- `pyproject.toml` project metadata.
+- Setuptools-based package building.
+- Source-layout package organization.
+- Editable development installation.
+- Packaged scientific benchmark resources.
+- Centralized environment-based configuration.
+- Local `.env` support through `python-dotenv`.
+- Configuration validation and safe defaults.
+- Environment-file exclusion through Git.
+
+---
+
 ## System Architecture
 
 The toolkit separates scientific evaluation, model integration, execution supervision, and reporting.
@@ -172,7 +195,7 @@ The toolkit separates scientific evaluation, model integration, execution superv
                            |
                            v
               +-------------------------+
-              |  Benchmark Dataset      |
+              |    Benchmark Dataset    |
               +-------------------------+
                            |
               +------------+------------+
@@ -197,7 +220,7 @@ The toolkit separates scientific evaluation, model integration, execution superv
                Scientific Validation
                            |
                            v
-               Execution Reporting
+                Execution Reporting
                            |
                            v
               Benchmark and Analytics
@@ -220,6 +243,8 @@ Explore the detailed architecture and implementation workflows:
 - [Reproducible Demonstrations](docs/reproducible-demonstrations.md) — installation, execution, testing, and verification instructions.
 - [Sample Benchmark Reports](docs/sample-reports/README.md) — representative scientific and AI evaluation reports.
 
+---
+
 ## Technology Stack
 
 | Technology | Application |
@@ -230,27 +255,42 @@ Explore the detailed architecture and implementation workflows:
 | Pandas | Scientific data processing |
 | SciPy | Statistical analysis |
 | Matplotlib | Scientific visualization |
+| python-dotenv | Environment configuration |
 | Pytest | Automated testing |
 | Ruff | Formatting and linting |
 | Mypy | Static type checking |
 | Ollama | Local AI model integration |
 | Docker | Isolated code execution |
 | JSON | Benchmark datasets and reports |
+| Setuptools | Python package building |
 | Git and GitHub | Version control and CI |
+
+---
 
 ## Project Structure
 
+The following is a representative overview of the repository:
+
 ```text
 computational-biology-ai-toolkit/
-|
+│
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
 │
 ├── data/
-│   ├── evaluation datasets
-│   ├── reasoning datasets
-│   └── biological sequence data
+│   ├── evaluation datasets/
+│   ├── reasoning datasets/
+│   └── biological sequence data/
+│
+├── docs/
+│   ├── images/
+│   ├── sample-reports/
+│   ├── architecture.md
+│   ├── ai-evaluation-pipeline.md
+│   ├── docker-sandbox-architecture.md
+│   ├── ollama-integration-workflow.md
+│   └── reproducible-demonstrations.md
 │
 ├── examples/
 │   └── external_model_submission.json
@@ -262,9 +302,7 @@ computational-biology-ai-toolkit/
 │   ├── integrated_evaluation_report.json
 │   ├── reasoning_evaluation_report.json
 │   ├── scientific_experiment_report.json
-│   ├── ollama_evaluation_report.json
-│   ├── ollama_evaluation_report_v2.json
-│   └── scientific visualizations
+│   └── scientific visualizations/
 │
 ├── sandbox/
 │   ├── Dockerfile
@@ -272,6 +310,10 @@ computational-biology-ai-toolkit/
 │
 ├── src/
 │   └── bio_toolkit/
+│       ├── data/
+│       │   └── evaluation_dataset.json
+│       ├── __init__.py
+│       ├── config.py
 │       ├── sequence_analyzer.py
 │       ├── ai_candidate.py
 │       ├── ai_candidate_iupac.py
@@ -309,10 +351,14 @@ computational-biology-ai-toolkit/
 │
 ├── requirements.txt
 ├── requirements-dev.txt
+├── .env.example
+├── .gitignore
 ├── pyproject.toml
 ├── pytest.ini
 └── README.md
 ```
+
+---
 
 ## Installation
 
@@ -375,12 +421,53 @@ docker run --rm hello-world
 
 Refer to [sandbox/README.md](sandbox/README.md) for the sandbox configuration and security details.
 
+---
+
+## Environment Configuration
+
+The toolkit supports environment-based configuration using `python-dotenv`.
+
+### 1. Create your local environment file
+
+Copy the example configuration:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### 2. Configure environment variables
+
+| Variable | Description | Default |
+|---|---|---|
+| `APP_ENV` | Application environment | `development` |
+| `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
+| `OLLAMA_MODEL` | Ollama model identifier | `qwen2.5:1.5b` |
+| `OLLAMA_TIMEOUT` | Request timeout in seconds | `120` |
+
+Supported application environments:
+
+- `development`
+- `testing`
+- `production`
+
+### 3. Environment security
+
+- Keep `.env` files out of version control.
+- Never commit API keys, passwords, tokens, or other credentials.
+- `.env.example` contains safe defaults and can be committed.
+- System environment variables take precedence over `.env` values.
+- Production deployments must explicitly configure `OLLAMA_BASE_URL`.
+
+The toolkit validates configuration when its settings are loaded. Invalid environment names, URLs, model identifiers, and timeout values are rejected.
+
+---
+
 ## Running the Toolkit
 
 Run automated tests:
 
 ```bash
-pytest -v
+python -m pytest
 ```
 
 Generate scientific visualizations:
@@ -432,7 +519,10 @@ python run_external_benchmark.py
 ```
 
 The external benchmark runner uses the project's configured submission and reporting workflow. Refer to the example submission in `examples/` and the runner implementation for its expected input format.
+
 For a step-by-step guide covering installation, demonstrations, expected results, testing, and optional integrations, see the [Reproducible Demonstrations Guide](docs/reproducible-demonstrations.md).
+
+---
 
 ## External AI Model Evaluation with Ollama
 
@@ -472,7 +562,7 @@ ollama list
 From the project root:
 
 ```powershell
-python -c "from pathlib import Path; from src.bio_toolkit.ollama_benchmark_runner import run_ollama_benchmark; report = run_ollama_benchmark(output_path=Path('outputs/ollama_evaluation_report_v2.json')); print(report['summary'])"
+python -c "from pathlib import Path; from bio_toolkit.ollama_benchmark_runner import run_ollama_benchmark; report = run_ollama_benchmark(output_path=Path('outputs/ollama_evaluation_report_v2.json')); print(report['summary'])"
 ```
 
 The benchmark submits scientific questions to the local model, evaluates its structured responses against the reference dataset, and saves a JSON report.
@@ -509,6 +599,8 @@ A successful experimental run achieved **15/15 passing scientific test cases (10
 
 This result measures generated code passing the supplied execution benchmark. It is not the same as the direct model-response accuracy reported above.
 
+---
+
 ## Docker Execution Sandbox
 
 The project includes a Docker-based execution manager for untrusted, AI-generated Python code.
@@ -519,19 +611,19 @@ The project includes a Docker-based execution manager for untrusted, AI-generate
 AI-Generated Python Code
           |
           v
-   Source Validation
+    Source Validation
           |
           v
-   Execution Manager
+    Execution Manager
           |
           v
-    Docker Container
+     Docker Container
           |
           v
- Scientific Test Cases
+   Scientific Test Cases
           |
           v
- Scientific Validator
+   Scientific Validator
           |
           v
  Structured Execution Report
@@ -565,6 +657,8 @@ The candidate and its validation supervisor operate within the same container se
 The sandbox should therefore be treated as a controlled evaluation environment, not as a substitute for a dedicated high-assurance hostile-code execution service.
 
 Additional implementation details are documented in [sandbox/README.md](sandbox/README.md).
+
+---
 
 ## Benchmark Results
 
@@ -604,41 +698,50 @@ Average reasoning score: **64.33%**.
 
 The reasoning assessments are scored separately from code candidates unless explicit mappings are provided.
 
-### Test and coverage snapshot
+### Test suite status
 
-At the completion of the sandbox integration and security verification stage:
+The latest verified full test run during M20.2 development reported:
 
-- 528 automated tests passed.
-- 1 optional Docker security test was skipped in the standard test run.
-- Overall test coverage was approximately 98%.
+- **547 automated tests passed.**
+- **1 optional Docker security test skipped.**
 
-These figures describe a development snapshot and may change as the project evolves.
+The test suite covers configuration, scientific evaluation, biological sequence processing, model integration, reporting, and sandbox execution.
+
+These figures represent a verified development snapshot and may change as the project evolves.
+
+---
 
 ## Testing and Code Quality
 
 The project uses automated quality checks to help maintain reliability.
 
-Run the test suite with coverage:
+Run the test suite:
 
-```bash
-pytest --cov=src.bio_toolkit --cov-report=term-missing
+```powershell
+python -m pytest
+```
+
+Run tests with coverage:
+
+```powershell
+python -m pytest --cov=bio_toolkit --cov-report=term-missing
 ```
 
 Check formatting:
 
-```bash
+```powershell
 ruff format --check src tests *.py
 ```
 
 Run lint checks:
 
-```bash
-ruff check src tests *.py
+```powershell
+ruff check src tests
 ```
 
 Run static type checks:
 
-```bash
+```powershell
 mypy src/bio_toolkit
 ```
 
@@ -672,6 +775,8 @@ Remove-Item Env:RUN_DOCKER_SECURITY_TESTS
 
 Docker must be running for this test.
 
+---
+
 ## Reproducibility
 
 The toolkit generates structured JSON reports containing relevant evaluation metadata and results.
@@ -693,6 +798,8 @@ Scientific experiment reporting also supports input hashing and reproducibility 
 
 Generated reports are stored in `outputs/` for inspection and comparison.
 
+---
+
 ## Scientific Methodology and Limitations
 
 The project is an evolving scientific software and AI evaluation portfolio project. Its results should be interpreted within the scope of its current datasets and methodology.
@@ -712,6 +819,8 @@ Important limitations include:
 
 The project retains unsuccessful experimental results rather than manually altering them to improve reported performance.
 
+---
+
 ## Future Development
 
 Potential extensions include:
@@ -723,6 +832,8 @@ Potential extensions include:
 - Repeated benchmark runs for stronger experimental comparisons.
 - More extensive sandbox threat modelling and isolation testing.
 - Additional scientific validation tasks beyond DNA GC-content calculation.
+
+---
 
 ## Author
 

@@ -1,0 +1,73 @@
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+from dotenv import load_dotenv
+
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
+DEFAULT_OLLAMA_TIMEOUT = 120
+
+VALID_ENVIRONMENTS = {"development", "testing", "production"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    environment: str
+    ollama_base_url: str
+    ollama_model: str
+    ollama_timeout: int
+
+
+def load_settings(
+    environ: Mapping[str, str] | None = None,
+    env_file: str | Path | None = None,
+) -> Settings:
+    if environ is None:
+        load_dotenv(dotenv_path=env_file, override=False)
+        environ = os.environ
+
+    environment = environ.get("APP_ENV", "development").strip().lower()
+
+    if environment not in VALID_ENVIRONMENTS:
+        raise ValueError("APP_ENV must be development, testing, or production.")
+
+    base_url = environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL).strip()
+
+    model = environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL).strip()
+
+    timeout_value = environ.get("OLLAMA_TIMEOUT", str(DEFAULT_OLLAMA_TIMEOUT)).strip()
+
+    if not base_url:
+        raise ValueError("OLLAMA_BASE_URL cannot be empty.")
+
+    parsed_url = urlparse(base_url)
+
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise ValueError("OLLAMA_BASE_URL must be a valid HTTP or HTTPS URL.")
+
+    if not model:
+        raise ValueError("OLLAMA_MODEL cannot be empty.")
+
+    try:
+        timeout = int(timeout_value)
+    except ValueError as exc:
+        raise ValueError("OLLAMA_TIMEOUT must be a positive integer.") from exc
+
+    if timeout <= 0:
+        raise ValueError("OLLAMA_TIMEOUT must be a positive integer.")
+
+    if environment == "production" and "OLLAMA_BASE_URL" not in environ:
+        raise ValueError("OLLAMA_BASE_URL must be explicitly configured in production.")
+
+    return Settings(
+        environment=environment,
+        ollama_base_url=base_url.rstrip("/"),
+        ollama_model=model,
+        ollama_timeout=timeout,
+    )
+
+
+settings = load_settings()

@@ -3,9 +3,11 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
-DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
-DEFAULT_TIMEOUT = 120
+from bio_toolkit.config import settings
+
+DEFAULT_OLLAMA_URL = settings.ollama_base_url
+DEFAULT_OLLAMA_MODEL = settings.ollama_model
+DEFAULT_TIMEOUT = settings.ollama_timeout
 
 
 class OllamaProviderError(Exception):
