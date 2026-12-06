@@ -373,10 +373,7 @@ def test_create_report_from_validation():
     )
     assert report.error_summary[0].severity == ErrorSeverity.MEDIUM
     assert report.error_summary[0].test_id == "DNA002"
-    assert (
-        report.error_summary[0].exception_type
-        == "ScientificValidationError"
-    )
+    assert report.error_summary[0].exception_type == "ScientificValidationError"
 
 
 def test_create_report_from_validation_rejects_invalid_report():
@@ -402,4 +399,3 @@ def test_create_report_from_validation_rejects_invalid_resource_limits():
 
     with pytest.raises(TypeError, match="resource_limits"):
         create_report_from_validation(validation, {})
-

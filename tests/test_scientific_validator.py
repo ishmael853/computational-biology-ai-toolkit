@@ -1,6 +1,7 @@
 """Tests for sandbox-based scientific code validation."""
 
 import json
+import os
 
 import pytest
 
@@ -76,6 +77,9 @@ def test_build_validation_program_contains_candidate_and_test_case(sample_case):
     assert "test_cases" in program
     assert "calculate_gc_content" in program
     assert "subprocess.run" in program
+    assert "[sys.executable, '-I', '-c', WORKER_SOURCE]" in program
+    assert "shell=False" in program
+    assert "capture_output=True" in program
 
 
 def test_evaluate_outcome_accepts_correct_numeric_result(sample_case):
@@ -563,6 +567,49 @@ def test_validate_scientific_code_runs_sandbox_and_returns_report(
     assert "calculate_gc_content" in calls["program"]
 
 
+def test_candidate_stdout_does_not_corrupt_validation_report(
+    monkeypatch,
+    sample_case,
+):
+    dataset = {"test_cases": [sample_case]}
+    payload = {
+        "results": [
+            {
+                "test_id": "DNA001",
+                "outcome": {"kind": "return", "actual": 50.0},
+            }
+        ]
+    }
+
+    captured_program = {}
+
+    def fake_execute(program, timeout_seconds):
+        captured_program["program"] = program
+        return make_execution(stdout=json.dumps(payload))
+
+    monkeypatch.setattr(
+        validator,
+        "load_evaluation_dataset",
+        lambda: dataset,
+    )
+    monkeypatch.setattr(
+        validator,
+        "execute_python_code",
+        fake_execute,
+    )
+
+    report = validator.validate_scientific_code("""
+def calculate_gc_content(sequence):
+    print("Untrusted candidate output")
+    return 50
+""")
+
+    assert report.passed == 1
+    assert report.score_percentage == 100.0
+    assert "redirect_stdout" in captured_program["program"]
+    assert "redirect_stderr" in captured_program["program"]
+
+
 def test_validate_scientific_code_propagates_sandbox_failure(
     monkeypatch,
     sample_case,
@@ -585,4 +632,20 @@ def test_validate_scientific_code_propagates_sandbox_failure(
     with pytest.raises(validator.ScientificValidationError):
         validator.validate_scientific_code(
             "def calculate_gc_content(sequence): return 50"
+        )
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_DOCKER_SECURITY_TESTS") != "1",
+    reason="Set RUN_DOCKER_SECURITY_TESTS=1 to run Docker security tests.",
+)
+def test_infinite_loop_candidate_is_stopped_by_docker_timeout():
+    with pytest.raises(validator.ScientificValidationError):
+        validator.validate_scientific_code(
+            """
+def calculate_gc_content(sequence):
+    while True:
+        pass
+""",
+            timeout_seconds=3,
         )
