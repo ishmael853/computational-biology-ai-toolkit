@@ -23,6 +23,7 @@ The project explores how structured scientific benchmarks can be used to assess 
 - [Project Structure](#project-structure)
 - [Installation](#installation)
 - [Running the Toolkit](#running-the-toolkit)
+- [Reproducible Demonstrations](docs/reproducible-demonstrations.md)
 - [External AI Model Evaluation](#external-ai-model-evaluation-with-ollama)
 - [Docker Execution Sandbox](#docker-execution-sandbox)
 - [Benchmark Results](#benchmark-results)
@@ -396,6 +397,7 @@ python run_external_benchmark.py
 ```
 
 The external benchmark runner uses the project's configured submission and reporting workflow. Refer to the example submission in `examples/` and the runner implementation for its expected input format.
+For a step-by-step guide covering installation, demonstrations, expected results, testing, and optional integrations, see the [Reproducible Demonstrations Guide](docs/reproducible-demonstrations.md).
 
 ## External AI Model Evaluation with Ollama
 
