@@ -22,6 +22,7 @@ The project explores how structured scientific benchmarks can be used to assess 
 - [Project Structure](#project-structure)
 - [Installation](#installation)
 - [Environment Configuration](#environment-configuration)
+- [Python Public API](#python-public-api)
 - [Running the Toolkit](#running-the-toolkit)
 - [Reproducible Demonstrations](docs/reproducible-demonstrations.md)
 - [External AI Model Evaluation](#external-ai-model-evaluation-with-ollama)
@@ -473,6 +474,73 @@ The toolkit validates configuration when its settings are loaded. Invalid enviro
 
 ---
 
+## Python Public API
+
+The toolkit exposes selected functionality through its package-level public API. This allows Python applications and scripts to import supported functions directly from `bio_toolkit`.
+
+### Available public functions
+
+| Function | Purpose |
+|---|---|
+| `configure_logging()` | Configures application-wide logging. |
+| `run_ollama_benchmark()` | Runs the scientific evaluation dataset against a local Ollama model. |
+
+### 1. Import the public API
+
+```python
+from bio_toolkit import configure_logging, run_ollama_benchmark
+```
+
+### 2. Configure application logging
+
+```python
+from bio_toolkit import configure_logging
+
+configure_logging(level="INFO")
+```
+
+The `configure_logging()` function accepts:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `level` | `str \| None` | `None` | Logging level. Uses the configured application logging level when omitted. |
+| `force` | `bool` | `False` | Forces replacement of existing logging configuration when enabled. |
+
+Supported levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`.
+
+### 3. Run an Ollama benchmark programmatically
+
+```python
+from pathlib import Path
+
+from bio_toolkit import configure_logging, run_ollama_benchmark
+
+configure_logging(level="INFO")
+
+report = run_ollama_benchmark(
+    model_name="qwen2.5:1.5b",
+    output_path=Path("outputs/ollama_evaluation_report.json"),
+)
+
+print(report["summary"])
+```
+
+The benchmark function accepts:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `model_name` | `str` | `qwen2.5:1.5b` | Local Ollama model identifier. |
+| `base_url` | `str` | `http://localhost:11434` | Ollama server URL. |
+| `dataset_path` | `Path \| None` | `None` | Optional custom evaluation dataset path. |
+| `output_path` | `Path \| None` | `None` | Optional JSON report output path. |
+| `timeout` | `int` | `120` | Request timeout in seconds. |
+
+The function returns a dictionary containing the benchmark report.
+
+**Important:** This direct benchmark evaluates model responses against the existing external evaluator. It does not execute generated Python code. Sandboxed code execution is handled by the separate Docker integration workflow.
+
+
+
 ## Running the Toolkit
 
 Run automated tests:
@@ -711,9 +779,9 @@ The reasoning assessments are scored separately from code candidates unless expl
 
 ### Test suite status
 
-The latest verified full test run during M20.2 development reported:
+The latest verified full test run during M20.5 development reported:
 
-- **547 automated tests passed.**
+- **566 automated tests passed.**
 - **1 optional Docker security test skipped.**
 
 The test suite covers configuration, scientific evaluation, biological sequence processing, model integration, reporting, and sandbox execution.
