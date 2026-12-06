@@ -7,8 +7,8 @@ import math
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
-from src.bio_toolkit.sandbox_executor import (
+from bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from bio_toolkit.sandbox_executor import (
     DockerExecutionResult,
     execute_python_code,
 )

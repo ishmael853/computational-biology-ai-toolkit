@@ -1,6 +1,6 @@
 import pytest
 
-from src.bio_toolkit.sequence_analyzer import analyze_sequence
+from bio_toolkit.sequence_analyzer import analyze_sequence
 
 
 def test_sequence_length():

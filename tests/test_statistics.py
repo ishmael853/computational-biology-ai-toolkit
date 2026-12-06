@@ -1,6 +1,6 @@
 import pytest
 
-from src.bio_toolkit.statistics import compare_groups
+from bio_toolkit.statistics import compare_groups
 
 
 def test_welch_test():

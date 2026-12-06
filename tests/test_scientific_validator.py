@@ -5,8 +5,8 @@ import os
 
 import pytest
 
-import src.bio_toolkit.scientific_validator as validator
-from src.bio_toolkit.sandbox_executor import DockerExecutionResult
+import bio_toolkit.scientific_validator as validator
+from bio_toolkit.sandbox_executor import DockerExecutionResult
 
 
 @pytest.fixture

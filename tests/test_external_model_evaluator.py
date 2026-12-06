@@ -1,7 +1,7 @@
 import pytest
 
-from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
-from src.bio_toolkit.external_model_evaluator import (
+from bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from bio_toolkit.external_model_evaluator import (
     evaluate_model_responses,
 )
 

@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from src.bio_toolkit.sandbox_config import (
+from bio_toolkit.sandbox_config import (
     DEFAULT_RESOURCE_LIMITS,
     SandboxResourceLimits,
 )

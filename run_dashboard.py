@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.bio_toolkit.dashboard import generate_dashboard
+from bio_toolkit.dashboard import generate_dashboard
 
 
 def main():

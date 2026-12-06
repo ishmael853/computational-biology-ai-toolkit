@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from src.bio_toolkit.execution_reporting import (
+from bio_toolkit.execution_reporting import (
     ErrorSeverity,
     ExecutionError,
     ExecutionErrorCategory,
@@ -15,8 +15,8 @@ from src.bio_toolkit.execution_reporting import (
     execution_report_to_json,
     save_execution_report,
 )
-from src.bio_toolkit.sandbox_config import DEFAULT_RESOURCE_LIMITS
-from src.bio_toolkit.scientific_validator import (
+from bio_toolkit.sandbox_config import DEFAULT_RESOURCE_LIMITS
+from bio_toolkit.scientific_validator import (
     ScientificTestResult,
     ScientificValidationReport,
 )

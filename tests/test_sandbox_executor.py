@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
-from src.bio_toolkit.sandbox_config import SandboxResourceLimits
-from src.bio_toolkit.sandbox_executor import (
+from bio_toolkit.sandbox_config import SandboxResourceLimits
+from bio_toolkit.sandbox_executor import (
     DEFAULT_SANDBOX_IMAGE,
     MAX_OUTPUT_BYTES,
     DockerExecutionResult,
@@ -66,7 +66,7 @@ class FakeProcess:
 
 def mock_process(process):
     return patch(
-        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        "bio_toolkit.sandbox_executor.subprocess.Popen",
         return_value=process,
     )
 
@@ -133,7 +133,7 @@ def test_timeout_kills_process_and_removes_container():
 
     with (
         mock_process(process),
-        patch("src.bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
     ):
         result = execute_python_code(
             "while True: pass",
@@ -157,7 +157,7 @@ def test_timeout_returns_partial_output():
 
     with (
         mock_process(process),
-        patch("src.bio_toolkit.sandbox_executor._cleanup_container"),
+        patch("bio_toolkit.sandbox_executor._cleanup_container"),
     ):
         result = execute_python_code(
             "while True: pass",
@@ -264,7 +264,7 @@ def test_non_numeric_timeout_is_rejected(timeout):
 
 def test_docker_not_found_raises_sandbox_error():
     with patch(
-        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        "bio_toolkit.sandbox_executor.subprocess.Popen",
         side_effect=FileNotFoundError,
     ):
         with pytest.raises(SandboxExecutionError, match="Docker executable"):
@@ -273,7 +273,7 @@ def test_docker_not_found_raises_sandbox_error():
 
 def test_docker_os_error_raises_sandbox_error():
     with patch(
-        "src.bio_toolkit.sandbox_executor.subprocess.Popen",
+        "bio_toolkit.sandbox_executor.subprocess.Popen",
         side_effect=OSError("Docker unavailable"),
     ):
         with pytest.raises(SandboxExecutionError, match="Unable to start Docker"):
@@ -342,7 +342,7 @@ def test_docker_command_uses_interactive_stdin_without_tty():
 
 
 def test_cleanup_removes_container():
-    with patch("src.bio_toolkit.sandbox_executor.subprocess.run") as mock_run:
+    with patch("bio_toolkit.sandbox_executor.subprocess.run") as mock_run:
         _cleanup_container("bio-ai-exec-test")
 
     mock_run.assert_called_once_with(
@@ -357,7 +357,7 @@ def test_cleanup_removes_container():
 
 def test_cleanup_suppresses_docker_errors():
     with patch(
-        "src.bio_toolkit.sandbox_executor.subprocess.run",
+        "bio_toolkit.sandbox_executor.subprocess.run",
         side_effect=OSError("Docker unavailable"),
     ):
         _cleanup_container("bio-ai-exec-test")
@@ -365,7 +365,7 @@ def test_cleanup_suppresses_docker_errors():
 
 def test_cleanup_suppresses_subprocess_errors():
     with patch(
-        "src.bio_toolkit.sandbox_executor.subprocess.run",
+        "bio_toolkit.sandbox_executor.subprocess.run",
         side_effect=subprocess.TimeoutExpired("docker rm", 10),
     ):
         _cleanup_container("bio-ai-exec-test")

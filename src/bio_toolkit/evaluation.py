@@ -3,7 +3,7 @@ import platform
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from bio_toolkit.benchmark_dataset import load_evaluation_dataset
 
 DATASET = load_evaluation_dataset()
 TEST_CASES = DATASET["test_cases"]

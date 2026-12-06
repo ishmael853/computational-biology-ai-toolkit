@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.bio_toolkit.integrated_evaluator import (
+from bio_toolkit.integrated_evaluator import (
     _quality_band,
     _validate_weights,
     integrate_evaluation_reports,

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from src.bio_toolkit.benchmark_dataset import load_evaluation_dataset
-from src.bio_toolkit.external_benchmark_runner import (
+from bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from bio_toolkit.external_benchmark_runner import (
     load_model_submission,
     run_external_benchmark,
 )

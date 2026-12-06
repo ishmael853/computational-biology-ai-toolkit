@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from src.bio_toolkit.data_processor import generate_summary, process_fasta
-from src.bio_toolkit.reporting import create_experiment_report, save_experiment_report
-from src.bio_toolkit.statistics import compare_groups
+from bio_toolkit.data_processor import generate_summary, process_fasta
+from bio_toolkit.reporting import create_experiment_report, save_experiment_report
+from bio_toolkit.statistics import compare_groups
 
 BASE_DIR = Path(__file__).resolve().parent
 

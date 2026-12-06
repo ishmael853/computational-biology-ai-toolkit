@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.bio_toolkit.dashboard import (
+from bio_toolkit.dashboard import (
     build_dashboard_summary,
     generate_dashboard,
     plot_evaluation_dashboard,

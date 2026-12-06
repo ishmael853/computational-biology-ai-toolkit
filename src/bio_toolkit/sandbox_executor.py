@@ -9,7 +9,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from src.bio_toolkit.sandbox_config import (
+from bio_toolkit.sandbox_config import (
     DEFAULT_RESOURCE_LIMITS,
     SandboxResourceLimits,
 )

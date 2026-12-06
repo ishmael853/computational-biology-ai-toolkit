@@ -1,6 +1,6 @@
 import argparse
 
-from src.bio_toolkit.integrated_evaluator import (
+from bio_toolkit.integrated_evaluator import (
     integrate_evaluation_reports,
 )
 

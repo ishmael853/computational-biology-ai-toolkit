@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.bio_toolkit.reasoning_evaluator import (
+from bio_toolkit.reasoning_evaluator import (
     RUBRIC_WEIGHTS,
     _quality_band,
     evaluate_reasoning_dataset,
@@ -193,7 +193,7 @@ def test_rejects_empty_dataset():
 
 
 def test_saves_reasoning_report_as_json(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     report = evaluate_reasoning_dataset_file("data/reasoning_evaluation_dataset.json")
     output_path = tmp_path / "reasoning_report.json"
@@ -211,7 +211,7 @@ def test_saves_reasoning_report_as_json(tmp_path):
 
 
 def test_creates_output_directory_when_missing(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     report = evaluate_reasoning_dataset_file("data/reasoning_evaluation_dataset.json")
     output_path = tmp_path / "new_folder" / "reports" / "report.json"
@@ -222,7 +222,7 @@ def test_creates_output_directory_when_missing(tmp_path):
 
 
 def test_rejects_malformed_reasoning_report(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     malformed_report = {
         "report_version": "1.0",
@@ -372,21 +372,21 @@ def test_rejects_malformed_json_dataset(tmp_path):
 
 
 def test_save_rejects_non_dictionary_report(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     with pytest.raises(TypeError, match="report must be a dictionary"):
         save_reasoning_report([], tmp_path / "report.json")
 
 
 def test_save_rejects_missing_report_fields(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     with pytest.raises(ValueError, match="Report is missing fields"):
         save_reasoning_report({}, tmp_path / "report.json")
 
 
 def test_save_rejects_non_list_cases(tmp_path):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     report = {
         "report_version": "1.0",
@@ -402,7 +402,7 @@ def test_save_rejects_non_list_cases(tmp_path):
 
 @pytest.mark.parametrize("invalid_count", [True, 1, -1])
 def test_save_rejects_invalid_case_count(tmp_path, invalid_count):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     report = {
         "report_version": "1.0",
@@ -418,7 +418,7 @@ def test_save_rejects_invalid_case_count(tmp_path, invalid_count):
 
 @pytest.mark.parametrize("invalid_average", [True, "50", -1, 101])
 def test_save_rejects_invalid_average_score(tmp_path, invalid_average):
-    from src.bio_toolkit.reasoning_evaluator import save_reasoning_report
+    from bio_toolkit.reasoning_evaluator import save_reasoning_report
 
     report = {
         "report_version": "1.0",

@@ -4,11 +4,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from src.bio_toolkit.benchmark_dataset import (
-    DATASET_PATH,
+from bio_toolkit.benchmark_dataset import (
     load_evaluation_dataset,
 )
-from src.bio_toolkit.evaluation import calculate_group_scores
+from bio_toolkit.evaluation import calculate_group_scores
 
 REQUIRED_MODEL_FIELDS = {
     "provider",
@@ -102,7 +101,7 @@ def _validate_responses(
 def evaluate_model_responses(
     model_metadata: dict[str, Any],
     responses: list[dict[str, Any]],
-    dataset_path: Path = DATASET_PATH,
+    dataset_path: Path | None = None,
 ) -> dict[str, Any]:
     """
     Evaluate structured external AI model responses.

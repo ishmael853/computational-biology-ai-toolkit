@@ -341,19 +341,21 @@ Activate on Linux or macOS:
 source venv/bin/activate
 ```
 
-### 3. Install dependencies
+### 3. Install the toolkit
 
-For normal toolkit usage:
+For normal usage:
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install .
 ```
 
 For development, testing, linting, and type checking:
 
 ```bash
-python -m pip install -r requirements-dev.txt
+python -m pip install -e ".[dev]"
 ```
+
+The development installation uses editable mode, so changes to the source code are immediately available without reinstalling the package.
 
 ### 4. Optional Docker setup
 

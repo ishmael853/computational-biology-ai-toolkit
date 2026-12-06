@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.bio_toolkit.sequence_analyzer import analyze_fasta
+from bio_toolkit.sequence_analyzer import analyze_fasta
 
 
 def process_fasta(file_path):

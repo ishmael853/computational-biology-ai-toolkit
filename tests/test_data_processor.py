@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.bio_toolkit.data_processor import generate_summary, process_fasta, save_report
+from bio_toolkit.data_processor import generate_summary, process_fasta, save_report
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "sample_sequences.fasta"
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.bio_toolkit.benchmark_analytics import generate_benchmark_analytics
+from bio_toolkit.benchmark_analytics import generate_benchmark_analytics
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "outputs"

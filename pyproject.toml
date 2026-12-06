@@ -1,3 +1,38 @@
+[build-system]
+requires = ["setuptools>=80.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "computational-biology-ai-toolkit"
+version = "1.0.0"
+description = "A computational biology and scientific AI evaluation toolkit."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "biopython>=1.88",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "scipy>=1.18.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "coverage==7.18.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "scipy-stubs==1.18.1.1",
+    "pandas-stubs==3.1.0.261029",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["bio_toolkit*"]
+
+[tool.setuptools.package-data]
+bio_toolkit = ["data/*.json"]
 
 [tool.ruff]
 line-length = 88
@@ -9,5 +44,5 @@ ignore = ["TRY003", "TRY004", "BLE001"]
 
 [tool.mypy]
 python_version = "3.14"
-mypy_path = "."
+mypy_path = "src"
 explicit_package_bases = true

@@ -1,6 +1,9 @@
 import json
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
+
+DATASET_RESOURCE = files("bio_toolkit").joinpath("data", "evaluation_dataset.json")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASET_PATH = PROJECT_ROOT / "data" / "evaluation_dataset.json"
@@ -19,12 +22,16 @@ REQUIRED_FIELDS = {
 
 
 def load_evaluation_dataset(
-    dataset_path: Path = DATASET_PATH,
+    dataset_path: Path | None = None,
 ) -> dict[str, Any]:
     """Load and validate the structured scientific evaluation dataset."""
 
-    with dataset_path.open("r", encoding="utf-8-sig") as file:
-        dataset = json.load(file)
+    if dataset_path is None:
+        with DATASET_RESOURCE.open("r", encoding="utf-8-sig") as file:
+            dataset = json.load(file)
+    else:
+        with dataset_path.open("r", encoding="utf-8-sig") as file:
+            dataset = json.load(file)
 
     if not isinstance(dataset, dict):
         raise ValueError("Dataset must be a JSON object.")

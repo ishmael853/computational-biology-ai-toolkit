@@ -6,20 +6,20 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from src.bio_toolkit.execution_reporting import (
+from bio_toolkit.execution_reporting import (
     classify_execution_error,
     create_execution_report,
     create_report_from_validation,
     save_execution_report,
 )
-from src.bio_toolkit.ollama_provider import (
+from bio_toolkit.ollama_provider import (
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_URL,
     OllamaProviderError,
     generate_ollama_response,
 )
-from src.bio_toolkit.sandbox_config import SandboxResourceLimits
-from src.bio_toolkit.scientific_validator import (
+from bio_toolkit.sandbox_config import SandboxResourceLimits
+from bio_toolkit.scientific_validator import (
     ScientificValidationError,
     validate_scientific_code,
 )

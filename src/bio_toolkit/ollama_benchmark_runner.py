@@ -3,14 +3,13 @@ import math
 from pathlib import Path
 from typing import Any
 
-from src.bio_toolkit.benchmark_dataset import (
-    DATASET_PATH,
+from bio_toolkit.benchmark_dataset import (
     load_evaluation_dataset,
 )
-from src.bio_toolkit.external_model_evaluator import (
+from bio_toolkit.external_model_evaluator import (
     evaluate_model_responses,
 )
-from src.bio_toolkit.ollama_provider import (
+from bio_toolkit.ollama_provider import (
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_URL,
     OllamaProviderError,
@@ -113,7 +112,7 @@ def parse_ollama_answer(content: str) -> dict[str, Any]:
 def run_ollama_benchmark(
     model_name: str = DEFAULT_OLLAMA_MODEL,
     base_url: str = DEFAULT_OLLAMA_URL,
-    dataset_path: Path = DATASET_PATH,
+    dataset_path: Path | None = None,
     output_path: Path | None = None,
     timeout: int = 120,
 ) -> dict[str, Any]:

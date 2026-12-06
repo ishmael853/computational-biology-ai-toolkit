@@ -2,8 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from src.bio_toolkit.benchmark_dataset import DATASET_PATH
-from src.bio_toolkit.external_model_evaluator import (
+from bio_toolkit.external_model_evaluator import (
     evaluate_model_responses,
 )
 
@@ -62,7 +61,7 @@ def load_model_submission(
 def run_external_benchmark(
     submission_path: Path,
     output_path: Path | None = None,
-    dataset_path: Path = DATASET_PATH,
+    dataset_path: Path | None = None,
 ) -> dict[str, Any]:
     """Evaluate a JSON submission and optionally save its report."""
 

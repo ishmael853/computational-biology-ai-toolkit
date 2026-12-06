@@ -1,6 +1,6 @@
 import argparse
 
-from src.bio_toolkit.reasoning_evaluator import (
+from bio_toolkit.reasoning_evaluator import (
     evaluate_reasoning_dataset_file,
     save_reasoning_report,
 )

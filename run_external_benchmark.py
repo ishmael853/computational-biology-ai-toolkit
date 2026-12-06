@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from src.bio_toolkit.external_benchmark_runner import (
+from bio_toolkit.external_benchmark_runner import (
     PROJECT_ROOT,
     run_external_benchmark,
 )

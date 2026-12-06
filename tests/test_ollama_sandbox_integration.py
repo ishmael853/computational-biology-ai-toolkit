@@ -3,13 +3,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.bio_toolkit.ollama_provider import OllamaProviderError
-from src.bio_toolkit.ollama_sandbox_integration import (
+from bio_toolkit.ollama_provider import OllamaProviderError
+from bio_toolkit.ollama_sandbox_integration import (
     GC_CONTENT_GENERATION_PROMPT,
     parse_generated_python_code,
     run_ollama_sandbox_evaluation,
 )
-from src.bio_toolkit.scientific_validator import ScientificValidationError
+from bio_toolkit.scientific_validator import ScientificValidationError
 
 VALID_SOURCE = """
 def calculate_gc_content(sequence):
@@ -27,7 +27,7 @@ def make_provider_response(source_code: str) -> dict:
 def mock_validation_report():
     """Create a representative scientific validation report."""
 
-    from src.bio_toolkit.scientific_validator import (
+    from bio_toolkit.scientific_validator import (
         ScientificTestResult,
         ScientificValidationReport,
     )
@@ -136,7 +136,7 @@ def test_successful_ollama_sandbox_evaluation(
     monkeypatch,
     mock_validation_report,
 ):
-    from src.bio_toolkit import ollama_sandbox_integration as integration
+    from bio_toolkit import ollama_sandbox_integration as integration
 
     provider_mock = Mock(return_value=make_provider_response(VALID_SOURCE))
     validator_mock = Mock(return_value=mock_validation_report)
@@ -166,8 +166,8 @@ def test_successful_ollama_sandbox_evaluation(
 
 
 def test_provider_failure_creates_execution_report(monkeypatch):
-    from src.bio_toolkit import ollama_sandbox_integration as integration
-    from src.bio_toolkit.execution_reporting import ExecutionErrorCategory
+    from bio_toolkit import ollama_sandbox_integration as integration
+    from bio_toolkit.execution_reporting import ExecutionErrorCategory
 
     provider_mock = Mock(side_effect=OllamaProviderError("Ollama is unavailable"))
     validator_mock = Mock()
@@ -194,7 +194,7 @@ def test_provider_failure_creates_execution_report(monkeypatch):
 
 
 def test_invalid_model_response_does_not_start_validation(monkeypatch):
-    from src.bio_toolkit import ollama_sandbox_integration as integration
+    from bio_toolkit import ollama_sandbox_integration as integration
 
     provider_mock = Mock(return_value={"message": {"content": "invalid JSON"}})
     validator_mock = Mock()
@@ -219,8 +219,8 @@ def test_invalid_model_response_does_not_start_validation(monkeypatch):
 
 
 def test_scientific_validation_failure_creates_report(monkeypatch):
-    from src.bio_toolkit import ollama_sandbox_integration as integration
-    from src.bio_toolkit.execution_reporting import ExecutionErrorCategory
+    from bio_toolkit import ollama_sandbox_integration as integration
+    from bio_toolkit.execution_reporting import ExecutionErrorCategory
 
     provider_mock = Mock(return_value=make_provider_response(VALID_SOURCE))
     validator_mock = Mock(
@@ -248,7 +248,7 @@ def test_scientific_validation_failure_creates_report(monkeypatch):
 
 
 def test_execution_report_is_saved(monkeypatch, mock_validation_report, tmp_path):
-    from src.bio_toolkit import ollama_sandbox_integration as integration
+    from bio_toolkit import ollama_sandbox_integration as integration
 
     monkeypatch.setattr(
         integration,

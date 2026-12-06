@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from src.bio_toolkit.data_processor import process_fasta
-from src.bio_toolkit.visualization import (
+from bio_toolkit.data_processor import process_fasta
+from bio_toolkit.visualization import (
     plot_gc_content,
     plot_nucleotide_composition,
     plot_sequence_lengths,

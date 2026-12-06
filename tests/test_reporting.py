@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import src.bio_toolkit.reporting as reporting_module
-from src.bio_toolkit.reporting import (
+import bio_toolkit.reporting as reporting_module
+from bio_toolkit.reporting import (
     _json_default,
     calculate_file_hash,
     create_experiment_report,

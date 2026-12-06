@@ -3,13 +3,13 @@ from unittest.mock import patch
 
 import pytest
 
-from src.bio_toolkit.ollama_benchmark_runner import (
+from bio_toolkit.ollama_benchmark_runner import (
     DEFAULT_PROMPT_VERSION,
     build_gc_prompt,
     parse_ollama_answer,
     run_ollama_benchmark,
 )
-from src.bio_toolkit.ollama_provider import (
+from bio_toolkit.ollama_provider import (
     OllamaProviderError,
 )
 
@@ -131,9 +131,9 @@ def sample_dataset():
     }
 
 
-@patch("src.bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
-@patch("src.bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
-@patch("src.bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
+@patch("bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
+@patch("bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
+@patch("bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
 def test_run_ollama_benchmark_success(
     mock_load_dataset,
     mock_generate,
@@ -180,9 +180,9 @@ def test_run_ollama_benchmark_success(
     ]
 
 
-@patch("src.bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
-@patch("src.bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
-@patch("src.bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
+@patch("bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
+@patch("bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
+@patch("bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
 def test_run_ollama_benchmark_records_provider_failure(
     mock_load_dataset,
     mock_generate,
@@ -206,9 +206,9 @@ def test_run_ollama_benchmark_records_provider_failure(
     ]
 
 
-@patch("src.bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
-@patch("src.bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
-@patch("src.bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
+@patch("bio_toolkit.ollama_benchmark_runner.evaluate_model_responses")
+@patch("bio_toolkit.ollama_benchmark_runner.generate_ollama_response")
+@patch("bio_toolkit.ollama_benchmark_runner.load_evaluation_dataset")
 def test_run_ollama_benchmark_records_invalid_model_response(
     mock_load_dataset,
     mock_generate,

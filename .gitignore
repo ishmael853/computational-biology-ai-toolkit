@@ -22,3 +22,9 @@ Thumbs.db
 # Coverage reports
 .coverage
 htmlcov/
+
+# Python packaging and build artifacts
+build/
+dist/
+*.egg-info/
+.venv-wheel-test/

@@ -5,7 +5,7 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from src.bio_toolkit.ollama_provider import (
+from bio_toolkit.ollama_provider import (
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_URL,
     OllamaProviderError,
@@ -24,7 +24,7 @@ def mock_ollama_response(content=""):
     }
 
 
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_success(mock_urlopen):
     response_data = mock_ollama_response()
     mock_response = MagicMock()
@@ -67,7 +67,7 @@ def test_generate_ollama_response_rejects_invalid_inputs(kwargs, message):
         generate_ollama_response(**kwargs)
 
 
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_http_error(mock_urlopen):
     error = HTTPError(
         url="http://localhost:11434/api/chat",
@@ -82,7 +82,7 @@ def test_generate_ollama_response_http_error(mock_urlopen):
         generate_ollama_response("Calculate GC content.")
 
 
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_connection_error(mock_urlopen):
     mock_urlopen.side_effect = URLError("Connection refused")
 
@@ -90,7 +90,7 @@ def test_generate_ollama_response_connection_error(mock_urlopen):
         generate_ollama_response("Calculate GC content.")
 
 
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_timeout(mock_urlopen):
     mock_urlopen.side_effect = TimeoutError("Request timed out")
 
@@ -110,7 +110,7 @@ def test_generate_ollama_response_timeout(mock_urlopen):
         b'{"message": {"content": null}}',
     ],
 )
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_rejects_invalid_responses(
     mock_urlopen, response_content
 ):
@@ -123,7 +123,7 @@ def test_generate_ollama_response_rejects_invalid_responses(
         generate_ollama_response("Calculate GC content.")
 
 
-@patch("src.bio_toolkit.ollama_provider.urlopen")
+@patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_uses_custom_configuration(
     mock_urlopen,
 ):
