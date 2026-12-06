@@ -1,0 +1,145 @@
+{
+    "report_version": "1.0",
+    "evaluation_suite": "Integrated Scientific AI Evaluation",
+    "generated_at_utc": "2026-12-02T09:11:34.527110+00:00",
+    "scoring_weights": {
+        "code_correctness": 0.6,
+        "scientific_reasoning": 0.4
+    },
+    "summary": {
+        "code_candidate_count": 3,
+        "reasoning_case_count": 3,
+        "candidates_with_combined_scores": 0,
+        "candidates_without_linked_reasoning": 3,
+        "reasoning_average_score": 64.33
+    },
+    "candidate_results": [
+        {
+            "candidate": "Trusted reference implementation",
+            "code_score_percentage": 100.0,
+            "code_tests": {
+                "total": 15,
+                "passed": 15,
+                "failed": 0
+            },
+            "linked_reasoning_case_ids": [],
+            "reasoning_score_percentage": null,
+            "combined_quality_score": null,
+            "combined_quality_band": null,
+            "error_categories": [],
+            "assessment_status": "reasoning_assessment_not_linked",
+            "combined_rank": null
+        },
+        {
+            "candidate": "Simulated flawed AI candidate",
+            "code_score_percentage": 20.0,
+            "code_tests": {
+                "total": 15,
+                "passed": 3,
+                "failed": 12
+            },
+            "linked_reasoning_case_ids": [],
+            "reasoning_score_percentage": null,
+            "combined_quality_score": null,
+            "combined_quality_band": null,
+            "error_categories": [],
+            "assessment_status": "reasoning_assessment_not_linked",
+            "combined_rank": null
+        },
+        {
+            "candidate": "Simulated IUPAC-capable candidate",
+            "code_score_percentage": 100.0,
+            "code_tests": {
+                "total": 15,
+                "passed": 15,
+                "failed": 0
+            },
+            "linked_reasoning_case_ids": [],
+            "reasoning_score_percentage": null,
+            "combined_quality_score": null,
+            "combined_quality_band": null,
+            "error_categories": [],
+            "assessment_status": "reasoning_assessment_not_linked",
+            "combined_rank": null
+        }
+    ],
+    "leaderboards": {
+        "code_correctness": [
+            {
+                "rank": 1,
+                "candidate": "Trusted reference implementation",
+                "score_percentage": 100.0
+            },
+            {
+                "rank": 2,
+                "candidate": "Simulated IUPAC-capable candidate",
+                "score_percentage": 100.0
+            },
+            {
+                "rank": 3,
+                "candidate": "Simulated flawed AI candidate",
+                "score_percentage": 20.0
+            }
+        ],
+        "scientific_reasoning": [
+            {
+                "rank": 1,
+                "case_id": "RE001",
+                "title": "Correct interpretation of GC content",
+                "score_percentage": 96.0
+            },
+            {
+                "rank": 2,
+                "case_id": "RE003",
+                "title": "Incomplete experimental methodology",
+                "score_percentage": 58.0
+            },
+            {
+                "rank": 3,
+                "case_id": "RE002",
+                "title": "Incorrect GC calculation",
+                "score_percentage": 39.0
+            }
+        ],
+        "combined_candidate_quality": []
+    },
+    "reasoning_assessments": [
+        {
+            "case_id": "RE001",
+            "title": "Correct interpretation of GC content",
+            "reasoning_score_percentage": 96.0,
+            "quality_band": "excellent",
+            "error_categories": []
+        },
+        {
+            "case_id": "RE002",
+            "title": "Incorrect GC calculation",
+            "reasoning_score_percentage": 39.0,
+            "quality_band": "poor",
+            "error_categories": [
+                "incorrect_calculation",
+                "unsupported_conclusion"
+            ]
+        },
+        {
+            "case_id": "RE003",
+            "title": "Incomplete experimental methodology",
+            "reasoning_score_percentage": 58.0,
+            "quality_band": "poor",
+            "error_categories": [
+                "incomplete_explanation",
+                "reproducibility_issue"
+            ]
+        }
+    ],
+    "error_analysis": {
+        "total_error_occurrences": 4,
+        "error_category_counts": {
+            "incomplete_explanation": 1,
+            "incorrect_calculation": 1,
+            "reproducibility_issue": 1,
+            "unsupported_conclusion": 1
+        }
+    },
+    "evaluation_notice": "Code benchmark results measure performance on the supplied test dataset. Reasoning scores represent supplied rubric assessments and are not independently verified scientific judgments. Candidate-level combined scores are calculated only when reasoning cases are explicitly linked to candidates."
+}
