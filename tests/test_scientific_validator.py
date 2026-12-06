@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 
 import pytest
 
@@ -661,3 +662,31 @@ def calculate_gc_content(sequence):
 """,
             timeout_seconds=3,
         )
+
+@pytest.mark.parametrize("exception_name", ["SystemExit", "KeyboardInterrupt"])
+def test_worker_captures_base_exceptions(exception_name):
+    worker_input = json.dumps(
+        {
+            "source": (
+                "def calculate_gc_content(sequence): "
+                f"raise {exception_name}('candidate stopped')"
+            ),
+            "sequence": "ATGC",
+        }
+    )
+
+    result = subprocess.run(
+        ["python", "-I", "-c", validator._WORKER_SOURCE],
+        input=worker_input,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+
+    outcome = json.loads(result.stdout)
+
+    assert outcome["kind"] == "exception"
+    assert outcome["exception_type"] == exception_name
+    assert outcome["message"] == "candidate stopped"
