@@ -443,6 +443,17 @@ Copy-Item .env.example .env
 | `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
 | `OLLAMA_MODEL` | Ollama model identifier | `qwen2.5:1.5b` |
 | `OLLAMA_TIMEOUT` | Request timeout in seconds | `120` |
+| `LOG_LEVEL` | Application logging verbosity | `INFO` |
+
+Supported logging levels:
+
+- `DEBUG` — detailed diagnostic information.
+- `INFO` — normal application events.
+- `WARNING` — potential problems and recoverable failures.
+- `ERROR` — errors requiring attention.
+- `CRITICAL` — severe application failures.
+
+Logging output includes timestamps, severity levels, module names, and messages.
 
 Supported application environments:
 
@@ -458,7 +469,7 @@ Supported application environments:
 - System environment variables take precedence over `.env` values.
 - Production deployments must explicitly configure `OLLAMA_BASE_URL`.
 
-The toolkit validates configuration when its settings are loaded. Invalid environment names, URLs, model identifiers, and timeout values are rejected.
+The toolkit validates configuration when its settings are loaded. Invalid environment names, URLs, model identifiers, timeout values, and logging levels are rejected.
 
 ---
 

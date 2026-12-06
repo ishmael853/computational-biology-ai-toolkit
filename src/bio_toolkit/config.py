@@ -11,6 +11,7 @@ DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_TIMEOUT = 120
 
 VALID_ENVIRONMENTS = {"development", "testing", "production"}
+VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Settings:
     ollama_base_url: str
     ollama_model: str
     ollama_timeout: int
+    log_level: str
 
 
 def load_settings(
@@ -59,6 +61,11 @@ def load_settings(
     if timeout <= 0:
         raise ValueError("OLLAMA_TIMEOUT must be a positive integer.")
 
+    log_level = environ.get("LOG_LEVEL", "INFO").strip().upper()
+
+    if log_level not in VALID_LOG_LEVELS:
+        raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL.")
+
     if environment == "production" and "OLLAMA_BASE_URL" not in environ:
         raise ValueError("OLLAMA_BASE_URL must be explicitly configured in production.")
 
@@ -67,6 +74,7 @@ def load_settings(
         ollama_base_url=base_url.rstrip("/"),
         ollama_model=model,
         ollama_timeout=timeout,
+        log_level=log_level,
     )
 
 

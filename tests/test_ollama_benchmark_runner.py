@@ -139,6 +139,7 @@ def test_run_ollama_benchmark_success(
     mock_generate,
     mock_evaluate,
     tmp_path,
+    caplog,
 ):
     mock_load_dataset.return_value = sample_dataset()
 
@@ -157,10 +158,11 @@ def test_run_ollama_benchmark_success(
 
     output_path = tmp_path / "reports" / "ollama_report.json"
 
-    report = run_ollama_benchmark(
-        model_name="qwen2.5:1.5b",
-        output_path=output_path,
-    )
+    with caplog.at_level("INFO", logger="bio_toolkit.ollama_benchmark_runner"):
+        report = run_ollama_benchmark(
+            model_name="qwen2.5:1.5b",
+            output_path=output_path,
+        )
 
     assert report["summary"]["total_cases"] == 2
     assert report["execution"]["provider"] == "Ollama"
@@ -168,6 +170,9 @@ def test_run_ollama_benchmark_success(
     assert report["execution"]["prompt_version"] == DEFAULT_PROMPT_VERSION
     assert report["execution"]["cases_submitted"] == 2
     assert output_path.exists()
+    assert "Starting Ollama benchmark" in caplog.text
+    assert "Loaded 2 benchmark evaluation cases" in caplog.text
+    assert "Ollama benchmark evaluation completed" in caplog.text
 
     saved_report = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved_report == report

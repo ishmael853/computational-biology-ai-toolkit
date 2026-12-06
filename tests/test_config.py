@@ -19,6 +19,7 @@ def test_load_settings_uses_defaults():
         ollama_base_url=DEFAULT_OLLAMA_URL,
         ollama_model=DEFAULT_OLLAMA_MODEL,
         ollama_timeout=DEFAULT_OLLAMA_TIMEOUT,
+        log_level="INFO",
     )
 
 
@@ -118,3 +119,24 @@ def test_load_settings_environment_variables_override_env_file(tmp_path, monkeyp
 
     assert settings.environment == "development"
     assert settings.ollama_model == "system-model"
+
+
+def test_load_settings_uses_default_log_level():
+    settings = load_settings(environ={})
+
+    assert settings.log_level == "INFO"
+
+
+def test_load_settings_accepts_custom_log_level():
+    settings = load_settings(environ={"LOG_LEVEL": "DEBUG"})
+
+    assert settings.log_level == "DEBUG"
+
+
+@pytest.mark.parametrize(
+    "log_level",
+    ["", "INVALID", "TRACE", "verbose"],
+)
+def test_load_settings_rejects_invalid_log_level(log_level):
+    with pytest.raises(ValueError, match="LOG_LEVEL"):
+        load_settings(environ={"LOG_LEVEL": log_level})

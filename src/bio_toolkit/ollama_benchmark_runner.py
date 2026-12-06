@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from bio_toolkit.ollama_provider import (
     generate_ollama_response,
 )
 
+logger = logging.getLogger(__name__)
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
 
 GC_CONTRIBUTIONS = """
@@ -132,8 +134,12 @@ def run_ollama_benchmark(
     if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
         raise ValueError("timeout must be a positive integer.")
 
+    logger.info("Starting Ollama benchmark using model '%s'.", model_name)
+
     dataset_data = load_evaluation_dataset(dataset_path)
     dataset = dataset_data["test_cases"]
+
+    logger.info("Loaded %s benchmark evaluation cases.", len(dataset))
 
     responses: list[dict[str, Any]] = []
 
@@ -153,6 +159,7 @@ def run_ollama_benchmark(
             parsed_answer = parse_ollama_answer(content)
 
         except OllamaProviderError:
+            logger.warning("Provider request failed for benchmark case '%s'.", case_id)
             parsed_answer = {"error_type": "ProviderError"}
 
         responses.append(
@@ -173,6 +180,10 @@ def run_ollama_benchmark(
         responses=responses,
         dataset_path=dataset_path,
     )
+    logger.info(
+        "Ollama benchmark evaluation completed: %s cases submitted.",
+        len(responses),
+    )
 
     report["execution"] = {
         "provider": "Ollama",
@@ -191,5 +202,7 @@ def run_ollama_benchmark(
             json.dumps(report, indent=4, ensure_ascii=False),
             encoding="utf-8",
         )
+
+        logger.info("Benchmark report saved successfully.")
 
     return report

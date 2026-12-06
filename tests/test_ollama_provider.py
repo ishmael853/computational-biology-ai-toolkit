@@ -146,3 +146,21 @@ def test_generate_ollama_response_uses_custom_configuration(
     assert request.full_url == "http://127.0.0.1:11434/api/chat"
     assert payload["model"] == "custom-model"
     assert mock_urlopen.call_args.kwargs["timeout"] == 60
+
+
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generate_ollama_response_logs_request_safely(mock_urlopen, caplog):
+    response_data = mock_ollama_response()
+    mock_response = MagicMock()
+    mock_response.__enter__.return_value = mock_response
+    mock_response.read.return_value = json.dumps(response_data).encode()
+    mock_urlopen.return_value = mock_response
+
+    prompt = "PRIVATE_TEST_PROMPT_DO_NOT_LOG"
+
+    with caplog.at_level("INFO", logger="bio_toolkit.ollama_provider"):
+        generate_ollama_response(prompt)
+
+    assert "Sending generation request to Ollama" in caplog.text
+    assert DEFAULT_OLLAMA_MODEL in caplog.text
+    assert prompt not in caplog.text

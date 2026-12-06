@@ -1,0 +1,1 @@
+from bio_toolkit.logging_config import configure_logging as configure_logging

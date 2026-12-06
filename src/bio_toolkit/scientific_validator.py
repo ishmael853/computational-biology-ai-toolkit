@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -12,6 +13,8 @@ from bio_toolkit.sandbox_executor import (
     DockerExecutionResult,
     execute_python_code,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_REL_TOLERANCE = 1e-9
 DEFAULT_ABS_TOLERANCE = 1e-9
@@ -381,7 +384,17 @@ def validate_scientific_code(
     _validate_tolerance(relative_tolerance, "relative_tolerance")
     _validate_tolerance(absolute_tolerance, "absolute_tolerance")
 
+    logger.info(
+        "Starting scientific code validation for candidate '%s'.",
+        candidate_name,
+    )
+
     dataset = load_evaluation_dataset()
+
+    logger.info(
+        "Loaded %s scientific validation test cases.",
+        len(dataset["test_cases"]),
+    )
 
     validation_program = _build_validation_program(
         candidate_source,
@@ -393,10 +406,24 @@ def validate_scientific_code(
         timeout_seconds=timeout_seconds,
     )
 
-    return _parse_execution_results(
+    logger.info(
+        "Scientific sandbox execution completed in %.3f seconds.",
+        execution.duration_seconds,
+    )
+
+    report = _parse_execution_results(
         execution,
         candidate_name,
         dataset["test_cases"],
         relative_tolerance,
         absolute_tolerance,
     )
+
+    logger.info(
+        "Scientific validation completed: %s/%s tests passed (%.2f%%).",
+        report.passed,
+        report.total_tests,
+        report.score_percentage,
+    )
+
+    return report

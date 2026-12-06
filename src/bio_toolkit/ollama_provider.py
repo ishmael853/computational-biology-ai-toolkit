@@ -1,9 +1,13 @@
 import json
+import logging
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from bio_toolkit.config import settings
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 DEFAULT_OLLAMA_URL = settings.ollama_base_url
 DEFAULT_OLLAMA_MODEL = settings.ollama_model
@@ -50,6 +54,8 @@ def generate_ollama_response(
         "format": "json",
     }
 
+    logger.info("Sending generation request to Ollama using model '%s'.", model_name)
+
     request = Request(
         url=f"{base_url.rstrip('/')}/api/chat",
         data=json.dumps(payload).encode("utf-8"),
@@ -64,14 +70,18 @@ def generate_ollama_response(
     except HTTPError as exc:
         details = exc.read().decode("utf-8", errors="replace")
 
+        logger.warning("Ollama returned HTTP status %s.", exc.code)
+
         raise OllamaProviderError(
             f"Ollama returned HTTP {exc.code}: {details}"
         ) from exc
 
     except (URLError, TimeoutError, OSError) as exc:
+        logger.warning("Could not communicate with Ollama (%s).", type(exc).__name__)
         raise OllamaProviderError(f"Could not communicate with Ollama: {exc}") from exc
 
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        logger.warning("Ollama returned an invalid JSON response.")
         raise OllamaProviderError("Ollama returned an invalid JSON response.") from exc
 
     if not isinstance(response_data, dict):

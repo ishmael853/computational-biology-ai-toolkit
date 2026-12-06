@@ -526,6 +526,7 @@ def test_validate_scientific_code_rejects_invalid_tolerances():
 def test_validate_scientific_code_runs_sandbox_and_returns_report(
     monkeypatch,
     sample_case,
+    caplog,
 ):
     dataset = {"test_cases": [sample_case]}
     payload = {
@@ -560,6 +561,17 @@ def test_validate_scientific_code_runs_sandbox_and_returns_report(
         candidate_name="Mock Candidate",
         timeout_seconds=8,
     )
+    with caplog.at_level("INFO", logger="bio_toolkit.scientific_validator"):
+        report = validator.validate_scientific_code(
+            "def calculate_gc_content(sequence): return 50",
+            candidate_name="Mock Candidate",
+            timeout_seconds=8,
+        )
+
+    assert "Starting scientific code validation" in caplog.text
+    assert "Loaded 1 scientific validation test cases" in caplog.text
+    assert "Scientific sandbox execution completed" in caplog.text
+    assert "Scientific validation completed: 1/1 tests passed" in caplog.text
 
     assert report.passed == 1
     assert report.score_percentage == 100.0
