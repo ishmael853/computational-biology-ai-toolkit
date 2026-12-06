@@ -663,6 +663,7 @@ def calculate_gc_content(sequence):
             timeout_seconds=3,
         )
 
+
 @pytest.mark.parametrize("exception_name", ["SystemExit", "KeyboardInterrupt"])
 def test_worker_captures_base_exceptions(exception_name):
     worker_input = json.dumps(
