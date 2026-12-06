@@ -23,6 +23,7 @@ The project explores how structured scientific benchmarks can be used to assess 
 - [Installation](#installation)
 - [Environment Configuration](#environment-configuration)
 - [Python Public API](#python-public-api)
+- [Developer Integration Examples](examples/README.md)
 - [Running the Toolkit](#running-the-toolkit)
 - [Reproducible Demonstrations](docs/reproducible-demonstrations.md)
 - [External AI Model Evaluation](#external-ai-model-evaluation-with-ollama)
