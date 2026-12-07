@@ -6,10 +6,12 @@ from bio_toolkit.ollama_provider import (
     OllamaProviderError,
     generate_ollama_response,
 )
+from bio_toolkit.ollama_readiness import check_ollama_readiness
 from bio_toolkit.provider_interface import (
     AIProviderError,
     GenerationRequest,
     GenerationResponse,
+    ProviderReadiness,
 )
 
 
@@ -67,6 +69,19 @@ class OllamaAdapter:
                 if raw_response.get("done_reason") is not None
                 else None
             ),
+        )
+
+    def check_readiness(
+        self,
+        model_name: str,
+        timeout: int = 120,
+    ) -> ProviderReadiness:
+        """Check Ollama service and requested model availability."""
+
+        return check_ollama_readiness(
+            model_name=model_name,
+            base_url=self.base_url,
+            timeout=timeout,
         )
 
 

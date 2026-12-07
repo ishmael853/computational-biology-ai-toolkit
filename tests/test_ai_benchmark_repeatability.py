@@ -222,8 +222,9 @@ def test_identifies_stable_case_outputs():
     )
 
     assert result["case_repeatability"]["unstable_case_count"] == 0
-    assert result["case_repeatability"]["stable_cases"] == (
-        result["case_repeatability"]["case_count"]
+    assert (
+        result["case_repeatability"]["stable_cases"]
+        == (result["case_repeatability"]["case_count"])
     )
 
 

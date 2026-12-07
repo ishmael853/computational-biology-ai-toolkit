@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,10 @@ from bio_toolkit.ai_benchmark_runner import (
 )
 from bio_toolkit.config import SUPPORTED_AI_PROVIDERS, settings
 from bio_toolkit.logging_config import configure_logging
-from bio_toolkit.provider_factory import create_provider
+from bio_toolkit.provider_factory import (
+    check_provider_readiness,
+    create_provider,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +82,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command")
 
+    subparsers.add_parser(
+        "health",
+        help="Check AI provider service and model readiness.",
+        description=(
+            "Check whether the configured AI provider is reachable "
+            "and the requested model is available."
+        ),
+    )
+
     repeatability_parser = subparsers.add_parser(
         "repeatability",
         help="Analyze repeatability across multiple benchmark reports.",
@@ -104,6 +117,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def _run_health_check(args: argparse.Namespace) -> int:
+    """Check provider readiness and print a structured JSON result."""
+
+    readiness = check_provider_readiness(
+        model_name=args.model,
+        timeout=args.timeout,
+    )
+
+    print(
+        json.dumps(
+            asdict(readiness),
+            indent=4,
+            ensure_ascii=False,
+        )
+    )
+
+    return 0 if readiness.status == "ready" else 1
 
 
 def _run_repeatability_analysis(args: argparse.Namespace) -> int:
@@ -150,13 +182,16 @@ def _run_repeatability_analysis(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run a benchmark or analyze benchmark repeatability."""
+    """Run a benchmark, health check, or repeatability analysis."""
 
     parser = build_parser()
     args = parser.parse_args(argv)
 
     try:
         configure_logging(level=args.log_level)
+
+        if args.command == "health":
+            return _run_health_check(args)
 
         if args.command == "repeatability":
             return _run_repeatability_analysis(args)
@@ -172,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             prompt_version=args.prompt_version,
         )
 
-    except (OSError, TypeError, ValueError):
+    except OSError, TypeError, ValueError, NotImplementedError:
         logger.exception("AI benchmark operation failed.")
         return 1
 

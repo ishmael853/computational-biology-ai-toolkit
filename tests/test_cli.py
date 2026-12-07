@@ -351,3 +351,130 @@ def test_main_requires_repeatability_input_and_output() -> None:
         cli.main(["repeatability"])
 
     assert exc_info.value.code == 2
+
+
+def test_build_parser_accepts_health_command() -> None:
+    args = cli.build_parser().parse_args(["health"])
+
+    assert args.command == "health"
+    assert args.provider == "ollama"
+    assert args.model
+    assert args.timeout > 0
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_exit_code"),
+    [
+        ("ready", 0),
+        ("degraded", 1),
+        ("unavailable", 1),
+    ],
+)
+def test_main_health_reports_readiness(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status: str,
+    expected_exit_code: int,
+) -> None:
+    from bio_toolkit.provider_interface import ProviderReadiness
+
+    readiness = ProviderReadiness(
+        provider="Ollama",
+        model_name="qwen2.5:1.5b",
+        status=status,
+        service_available=status != "unavailable",
+        model_available={
+            "ready": True,
+            "degraded": False,
+            "unavailable": None,
+        }[status],
+        message=f"Readiness status: {status}.",
+    )
+
+    captured: dict = {}
+
+    def fake_check_provider_readiness(
+        model_name: str,
+        timeout: int,
+    ) -> ProviderReadiness:
+        captured["model_name"] = model_name
+        captured["timeout"] = timeout
+        return readiness
+
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    monkeypatch.setattr(
+        cli,
+        "check_provider_readiness",
+        fake_check_provider_readiness,
+    )
+
+    result = cli.main(
+        [
+            "--model",
+            "qwen2.5:1.5b",
+            "--timeout",
+            "30",
+            "health",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    parsed_output = json.loads(output)
+
+    assert result == expected_exit_code
+    assert captured["model_name"] == "qwen2.5:1.5b"
+    assert captured["timeout"] == 30
+    assert parsed_output["provider"] == "Ollama"
+    assert parsed_output["model_name"] == "qwen2.5:1.5b"
+    assert parsed_output["status"] == status
+    assert parsed_output["service_available"] == readiness.service_available
+    assert parsed_output["model_available"] == readiness.model_available
+    assert parsed_output["message"] == readiness.message
+
+
+def test_main_health_returns_error_when_readiness_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+
+    def fail_readiness(**kwargs: object) -> None:
+        raise ValueError("Readiness configuration failed.")
+
+    monkeypatch.setattr(cli, "check_provider_readiness", fail_readiness)
+
+    with caplog.at_level("ERROR"):
+        result = cli.main(["health"])
+
+    assert result == 1
+    assert "Readiness configuration failed." in caplog.text
+
+
+def test_main_health_does_not_create_provider_or_run_benchmark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bio_toolkit.provider_interface import ProviderReadiness
+
+    readiness = ProviderReadiness(
+        provider="Ollama",
+        model_name="qwen2.5:1.5b",
+        status="ready",
+        service_available=True,
+        model_available=True,
+        message="Ollama is ready.",
+    )
+
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    monkeypatch.setattr(
+        cli,
+        "check_provider_readiness",
+        lambda **kwargs: readiness,
+    )
+
+    def unexpected_call(*args: object, **kwargs: object) -> None:
+        pytest.fail("Health check must not run a benchmark or create a provider.")
+
+    monkeypatch.setattr(cli, "create_provider", unexpected_call)
+    monkeypatch.setattr(cli, "run_ai_benchmark", unexpected_call)
+
+    assert cli.main(["health"]) == 0

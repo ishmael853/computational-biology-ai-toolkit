@@ -1,6 +1,6 @@
 from bio_toolkit.config import settings
 from bio_toolkit.ollama_adapter import OllamaAdapter
-from bio_toolkit.provider_interface import AIProvider
+from bio_toolkit.provider_interface import AIProvider, ProviderReadiness
 
 
 def create_provider(provider_name: str | None = None) -> AIProvider:
@@ -19,3 +19,27 @@ def create_provider(provider_name: str | None = None) -> AIProvider:
         return OllamaAdapter(base_url=settings.ollama_base_url)
 
     raise ValueError(f"Unsupported AI provider: {selected_provider}")
+
+
+def check_provider_readiness(
+    model_name: str | None = None,
+    timeout: int | None = None,
+) -> ProviderReadiness:
+    """Check readiness of the configured AI provider without generating output."""
+
+    selected_model = model_name if model_name is not None else settings.ollama_model
+    selected_timeout = timeout if timeout is not None else settings.ollama_timeout
+
+    provider = create_provider()
+
+    readiness_checker = getattr(provider, "check_readiness", None)
+
+    if not callable(readiness_checker):
+        raise NotImplementedError(
+            f"Provider '{settings.ai_provider}' does not support readiness checks."
+        )
+
+    return readiness_checker(
+        model_name=selected_model,
+        timeout=selected_timeout,
+    )

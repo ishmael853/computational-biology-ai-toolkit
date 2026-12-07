@@ -1,5 +1,7 @@
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
+
+ReadinessStatus = Literal["ready", "degraded", "unavailable"]
 
 
 class AIProviderError(Exception):
@@ -52,6 +54,54 @@ class GenerationResponse:
 
         if not isinstance(self.raw_response, dict):
             raise ValueError("raw_response must be a dictionary.")
+
+
+@dataclass(frozen=True)
+class ProviderReadiness:
+    """Provider-independent result of a service and model readiness check."""
+
+    provider: str
+    model_name: str
+    status: ReadinessStatus
+    service_available: bool
+    model_available: bool | None
+    message: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.provider, str) or not self.provider.strip():
+            raise ValueError("provider must be a non-empty string.")
+
+        if not isinstance(self.model_name, str) or not self.model_name.strip():
+            raise ValueError("model_name must be a non-empty string.")
+
+        if self.status not in {"ready", "degraded", "unavailable"}:
+            raise ValueError("status must be ready, degraded, or unavailable.")
+
+        if not isinstance(self.service_available, bool):
+            raise ValueError("service_available must be a boolean.")
+
+        if self.model_available is not None and not isinstance(
+            self.model_available, bool
+        ):
+            raise ValueError("model_available must be a boolean or None.")
+
+        if not isinstance(self.message, str) or not self.message.strip():
+            raise ValueError("message must be a non-empty string.")
+
+        if self.status == "ready" and not (
+            self.service_available and self.model_available is True
+        ):
+            raise ValueError("ready status requires an available service and model.")
+
+        if self.status == "degraded" and not (
+            self.service_available and self.model_available is False
+        ):
+            raise ValueError(
+                "degraded status requires an available service and missing model."
+            )
+
+        if self.status == "unavailable" and self.service_available:
+            raise ValueError("unavailable status requires an unavailable service.")
 
 
 class AIProvider(Protocol):
