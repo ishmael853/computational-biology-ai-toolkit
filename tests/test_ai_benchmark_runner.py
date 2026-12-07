@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from bio_toolkit.ai_benchmark_runner import (
+    SAFE_PROVIDER_ERROR_MESSAGE,
     build_gc_prompt,
     parse_model_answer,
     run_ai_benchmark,
@@ -63,6 +64,18 @@ class InvalidResponseProvider:
             model_name=request.model_name,
             content="This is not JSON.",
             raw_response={"content": "This is not JSON."},
+        )
+
+
+class SensitiveErrorProvider:
+    """Provider that raises an error containing sensitive diagnostic text."""
+
+    provider_name = "Sensitive Error Provider"
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        raise AIProviderError(
+            "HTTP 500 https://user:password@example.com "
+            "Authorization: Bearer secret-token"
         )
 
 
@@ -133,6 +146,7 @@ def test_generic_runner_records_execution_metadata():
     assert report["execution"]["prompt_version"] == "gc-content-v2"
     assert report["execution"]["cases_submitted"] == 15
     assert report["execution"]["dataset_cases"] == 15
+    assert report["execution"]["provider_errors"] == []
 
 
 def test_generic_runner_uses_standardized_generation_requests():
@@ -163,6 +177,48 @@ def test_generic_runner_classifies_provider_failures():
 
     assert report["summary"]["failed"] == 1
     assert report["test_results"][0]["actual"] == "ProviderError"
+
+
+def test_generic_runner_records_provider_error_diagnostics():
+    provider = FakeProvider(fail_on={"DNA001", "DNA003"})
+
+    report = run_ai_benchmark(
+        provider=provider,
+        model_name="test-model",
+    )
+
+    assert report["execution"]["provider_errors"] == [
+        {
+            "case_id": "DNA001",
+            "error_type": "AIProviderError",
+            "message": SAFE_PROVIDER_ERROR_MESSAGE,
+        },
+        {
+            "case_id": "DNA003",
+            "error_type": "AIProviderError",
+            "message": SAFE_PROVIDER_ERROR_MESSAGE,
+        },
+    ]
+
+
+def test_generic_runner_does_not_expose_raw_provider_error_messages():
+    report = run_ai_benchmark(
+        provider=SensitiveErrorProvider(),
+        model_name="test-model",
+    )
+
+    diagnostics = report["execution"]["provider_errors"]
+
+    assert len(diagnostics) == 15
+
+    serialized_diagnostics = json.dumps(diagnostics)
+
+    assert "password" not in serialized_diagnostics
+    assert "secret-token" not in serialized_diagnostics
+    assert "example.com" not in serialized_diagnostics
+    assert "Authorization" not in serialized_diagnostics
+
+    assert all(item["message"] == SAFE_PROVIDER_ERROR_MESSAGE for item in diagnostics)
 
 
 def test_generic_runner_classifies_invalid_model_responses():

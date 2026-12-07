@@ -15,6 +15,7 @@ from bio_toolkit.provider_interface import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
+SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
 
 GC_CONTRIBUTIONS = """
 Use these GC contributions for each nucleotide:
@@ -141,6 +142,7 @@ def run_ai_benchmark(
     logger.info("Loaded %s benchmark evaluation cases.", len(dataset))
 
     responses: list[dict[str, Any]] = []
+    provider_errors: list[dict[str, str]] = []
 
     for case in dataset:
         case_id = case["id"]
@@ -156,11 +158,21 @@ def run_ai_benchmark(
             )
             parsed_answer = parse_model_answer(generated.content)
 
-        except AIProviderError:
+        except AIProviderError as exc:
             logger.warning(
-                "Provider request failed for benchmark case '%s'.",
+                "Provider request failed for benchmark case '%s' (%s).",
                 case_id,
+                type(exc).__name__,
             )
+
+            provider_errors.append(
+                {
+                    "case_id": case_id,
+                    "error_type": type(exc).__name__,
+                    "message": SAFE_PROVIDER_ERROR_MESSAGE,
+                }
+            )
+
             parsed_answer = {"error_type": "ProviderError"}
 
         responses.append(
@@ -193,6 +205,7 @@ def run_ai_benchmark(
         "prompt_version": prompt_version,
         "cases_submitted": len(responses),
         "dataset_cases": len(dataset),
+        "provider_errors": provider_errors,
     }
 
     if output_path is not None:
