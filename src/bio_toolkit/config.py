@@ -6,6 +6,9 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
+DEFAULT_AI_PROVIDER = "ollama"
+SUPPORTED_AI_PROVIDERS = {"ollama"}
+
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_TIMEOUT = 120
@@ -21,6 +24,7 @@ class Settings:
     ollama_model: str
     ollama_timeout: int
     log_level: str
+    ai_provider: str = DEFAULT_AI_PROVIDER
 
 
 def load_settings(
@@ -35,6 +39,19 @@ def load_settings(
 
     if environment not in VALID_ENVIRONMENTS:
         raise ValueError("APP_ENV must be development, testing, or production.")
+
+    ai_provider = (
+        environ.get(
+            "AI_PROVIDER",
+            DEFAULT_AI_PROVIDER,
+        )
+        .strip()
+        .lower()
+    )
+
+    if ai_provider not in SUPPORTED_AI_PROVIDERS:
+        supported = ", ".join(sorted(SUPPORTED_AI_PROVIDERS))
+        raise ValueError(f"AI_PROVIDER must be one of: {supported}.")
 
     base_url = environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL).strip()
 
@@ -75,6 +92,7 @@ def load_settings(
         ollama_model=model,
         ollama_timeout=timeout,
         log_level=log_level,
+        ai_provider=ai_provider,
     )
 
 

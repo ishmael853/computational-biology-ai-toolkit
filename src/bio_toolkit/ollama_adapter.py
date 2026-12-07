@@ -1,0 +1,76 @@
+from typing import Any
+
+from bio_toolkit.config import settings
+from bio_toolkit.ollama_provider import (
+    DEFAULT_OLLAMA_URL,
+    OllamaProviderError,
+    generate_ollama_response,
+)
+from bio_toolkit.provider_interface import (
+    AIProviderError,
+    GenerationRequest,
+    GenerationResponse,
+)
+
+
+class OllamaAdapter:
+    """Adapts Ollama's native API to the common AI provider interface."""
+
+    def __init__(
+        self,
+        base_url: str = DEFAULT_OLLAMA_URL,
+    ) -> None:
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("base_url must be a non-empty string.")
+
+        self.base_url = base_url.rstrip("/")
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        """Generate a standardized response using Ollama."""
+
+        if not isinstance(request, GenerationRequest):
+            raise TypeError("request must be a GenerationRequest instance.")
+
+        try:
+            raw_response = generate_ollama_response(
+                prompt=request.prompt,
+                model_name=request.model_name,
+                base_url=self.base_url,
+                timeout=request.timeout,
+            )
+
+        except OllamaProviderError as exc:
+            raise AIProviderError(str(exc)) from exc
+
+        message: Any = raw_response.get("message")
+
+        if not isinstance(message, dict):
+            raise AIProviderError("Ollama response is missing its message object.")
+
+        content = message.get("content")
+
+        if not isinstance(content, str) or not content.strip():
+            raise AIProviderError("Ollama returned empty or invalid message content.")
+
+        return GenerationResponse(
+            provider="Ollama",
+            model_name=str(raw_response.get("model", request.model_name)),
+            content=content,
+            raw_response=raw_response,
+            usage={
+                key: raw_response[key]
+                for key in ("prompt_eval_count", "eval_count")
+                if key in raw_response
+            },
+            finish_reason=(
+                str(raw_response["done_reason"])
+                if raw_response.get("done_reason") is not None
+                else None
+            ),
+        )
+
+
+def create_ollama_adapter() -> OllamaAdapter:
+    """Create an Ollama adapter using the application configuration."""
+
+    return OllamaAdapter(base_url=settings.ollama_base_url)

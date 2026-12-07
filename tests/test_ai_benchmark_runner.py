@@ -1,0 +1,244 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from bio_toolkit.ai_benchmark_runner import (
+    build_gc_prompt,
+    parse_model_answer,
+    run_ai_benchmark,
+)
+from bio_toolkit.benchmark_dataset import load_evaluation_dataset
+from bio_toolkit.provider_interface import (
+    AIProviderError,
+    GenerationRequest,
+    GenerationResponse,
+)
+
+
+class FakeProvider:
+    """Deterministic provider for testing the generic benchmark runner."""
+
+    provider_name = "Fake Provider"
+
+    def __init__(self, fail_on: set[str] | None = None) -> None:
+        self.fail_on = fail_on or set()
+        self.requests: list[GenerationRequest] = []
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        self.requests.append(request)
+
+        dataset = load_evaluation_dataset()
+
+        matching_case = next(
+            case
+            for case in dataset["test_cases"]
+            if json.dumps(case["sequence"]) in request.prompt
+        )
+
+        if matching_case["id"] in self.fail_on:
+            raise AIProviderError("Simulated provider failure.")
+
+        if "expected_exception" in matching_case:
+            content = json.dumps({"error_type": matching_case["expected_exception"]})
+        else:
+            content = json.dumps({"answer": matching_case["expected"]})
+
+        return GenerationResponse(
+            provider=self.provider_name,
+            model_name=request.model_name,
+            content=content,
+            raw_response={"content": content},
+        )
+
+
+class InvalidResponseProvider:
+    """Provider that returns malformed structured output."""
+
+    provider_name = "Invalid Provider"
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        return GenerationResponse(
+            provider=self.provider_name,
+            model_name=request.model_name,
+            content="This is not JSON.",
+            raw_response={"content": "This is not JSON."},
+        )
+
+
+def test_build_gc_prompt_includes_sequence_and_scientific_rules():
+    case = {
+        "sequence": "ATGC",
+        "expected": 50.0,
+    }
+
+    prompt = build_gc_prompt(case)
+
+    assert '"ATGC"' in prompt
+    assert "GC content" in prompt
+    assert "ValueError" in prompt
+    assert "50.0" not in prompt
+
+
+@pytest.mark.parametrize(
+    "sequence",
+    [None, 123, [], {}],
+)
+def test_build_gc_prompt_rejects_non_string_sequence(sequence):
+    with pytest.raises(ValueError, match="sequence must be a string"):
+        build_gc_prompt({"sequence": sequence})
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ('{"answer": 50.0}', {"answer": 50.0}),
+        ('{"answer": 0}', {"answer": 0}),
+        ('{"error_type": "ValueError"}', {"error_type": "ValueError"}),
+        ("invalid", {"error_type": "InvalidModelResponse"}),
+        ("[]", {"error_type": "InvalidModelResponse"}),
+        ('{"answer": true}', {"error_type": "InvalidModelResponse"}),
+        ('{"answer": NaN}', {"error_type": "InvalidModelResponse"}),
+        ('{"answer": 50, "extra": 1}', {"error_type": "InvalidModelResponse"}),
+        ('{"error_type": ""}', {"error_type": "InvalidModelResponse"}),
+    ],
+)
+def test_parse_model_answer(content, expected):
+    assert parse_model_answer(content) == expected
+
+
+def test_generic_runner_passes_all_cases():
+    provider = FakeProvider()
+
+    report = run_ai_benchmark(
+        provider=provider,
+        model_name="test-model",
+    )
+
+    assert report["summary"]["total_tests"] == 15
+    assert report["summary"]["passed"] == 15
+    assert report["summary"]["failed"] == 0
+    assert report["summary"]["score_percentage"] == 100.0
+    assert len(provider.requests) == 15
+
+
+def test_generic_runner_records_execution_metadata():
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+    )
+
+    assert report["execution"]["provider"] == "Fake Provider"
+    assert report["execution"]["model_name"] == "test-model"
+    assert report["execution"]["prompt_version"] == "gc-content-v2"
+    assert report["execution"]["cases_submitted"] == 15
+    assert report["execution"]["dataset_cases"] == 15
+
+
+def test_generic_runner_uses_standardized_generation_requests():
+    provider = FakeProvider()
+
+    run_ai_benchmark(
+        provider=provider,
+        model_name="test-model",
+        timeout=45,
+    )
+
+    assert len(provider.requests) == 15
+
+    for request in provider.requests:
+        assert isinstance(request, GenerationRequest)
+        assert request.model_name == "test-model"
+        assert request.timeout == 45
+        assert "GC content" in request.prompt
+
+
+def test_generic_runner_classifies_provider_failures():
+    provider = FakeProvider(fail_on={"DNA001"})
+
+    report = run_ai_benchmark(
+        provider=provider,
+        model_name="test-model",
+    )
+
+    assert report["summary"]["failed"] == 1
+    assert report["test_results"][0]["actual"] == "ProviderError"
+
+
+def test_generic_runner_classifies_invalid_model_responses():
+    report = run_ai_benchmark(
+        provider=InvalidResponseProvider(),
+        model_name="test-model",
+    )
+
+    assert report["summary"]["failed"] == 15
+
+    for result in report["test_results"]:
+        assert result["actual"] == "InvalidModelResponse"
+
+
+def test_generic_runner_saves_report(tmp_path: Path):
+    output_path = tmp_path / "reports" / "benchmark.json"
+
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+        output_path=output_path,
+    )
+
+    saved_report = json.loads(output_path.read_text(encoding="utf-8"))
+
+    assert saved_report == report
+    assert output_path.exists()
+
+
+def test_generic_runner_accepts_custom_prompt_version():
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+        prompt_version="gc-content-v3",
+    )
+
+    assert report["execution"]["prompt_version"] == "gc-content-v3"
+
+
+def test_generic_runner_rejects_provider_without_generate():
+    with pytest.raises(TypeError, match="AIProvider"):
+        run_ai_benchmark(
+            provider=object(),
+            model_name="test-model",
+        )
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    ["", "   ", 123, None],
+)
+def test_generic_runner_rejects_invalid_model_name(model_name):
+    with pytest.raises(ValueError, match="model_name"):
+        run_ai_benchmark(
+            provider=FakeProvider(),
+            model_name=model_name,
+        )
+
+
+@pytest.mark.parametrize(
+    "timeout",
+    [0, -1, True, 1.5],
+)
+def test_generic_runner_rejects_invalid_timeout(timeout):
+    with pytest.raises(ValueError, match="timeout"):
+        run_ai_benchmark(
+            provider=FakeProvider(),
+            model_name="test-model",
+            timeout=timeout,
+        )
+
+
+def test_generic_runner_rejects_invalid_prompt_version():
+    with pytest.raises(ValueError, match="prompt_version"):
+        run_ai_benchmark(
+            provider=FakeProvider(),
+            model_name="test-model",
+            prompt_version=" ",
+        )
