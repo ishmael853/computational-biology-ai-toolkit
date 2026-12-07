@@ -1,0 +1,32 @@
+{
+  "manifest_version": "1.0",
+  "maintainer": "ishmael853",
+  "datasets": {
+    "dna_gc_content": {
+      "file": "evaluation_dataset.json",
+      "dataset_version": "3.0",
+      "sha256": "470a77f33794c0432020ee4e05ccd639aa3dbcc918ce5f44c7944e5827ecdc70",
+      "provenance": {
+        "dataset_creator": "ishmael853",
+        "source_references": ["IUPAC nucleotide ambiguity code definitions"],
+        "methodology": "GC content is calculated using the expected GC fraction of each nucleotide. Ambiguous IUPAC symbols assume equal probability among the nucleotides they represent.",
+        "review_status": "pending",
+        "reviewer": null
+      }
+    },
+    "scientific_reasoning": {
+      "file": "reasoning_evaluation_dataset.json",
+      "dataset_version": "1.0",
+      "sha256": "7fa426a55249b67cdd83008138085b11fd78dfb8eafa22f532374429470bbd97",
+      "provenance": {
+        "dataset_creator": "ishmael853",
+        "source_references": [
+          "Project-defined scientific reasoning evaluation rubric"
+        ],
+        "methodology": "Illustrative scientific response assessments using weighted dimensions for scientific correctness, reasoning quality, completeness, and reproducibility.",
+        "review_status": "not_independently_reviewed",
+        "reviewer": null
+      }
+    }
+  }
+}

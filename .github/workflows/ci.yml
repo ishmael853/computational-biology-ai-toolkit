@@ -1,5 +1,4 @@
-
-name: Computational Biology AI Toolkit CI
+﻿name: Computational Biology AI Toolkit CI
 
 on:
   push:
@@ -44,8 +43,105 @@ jobs:
       - name: Run automated tests with coverage
         run: python -m pytest --cov=bio_toolkit --cov-report=term-missing --cov-fail-under=95
 
+      - name: Verify scientific benchmark integrity
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          from bio_toolkit.benchmark_integrity import (
+              validate_dna_benchmark_science,
+              verify_dataset_integrity,
+          )
+
+          source = Path("data")
+          packaged = Path("src/bio_toolkit/data")
+
+          files = [
+              "evaluation_dataset.json",
+              "reasoning_evaluation_dataset.json",
+              "benchmark_manifest.json",
+          ]
+
+          for filename in files:
+              assert (source / filename).read_bytes() == (
+                  packaged / filename
+              ).read_bytes(), f"Source/package mismatch: {filename}"
+
+          for dataset_key in ("dna_gc_content", "scientific_reasoning"):
+              assert verify_dataset_integrity(dataset_key)
+              assert verify_dataset_integrity(
+                  dataset_key,
+                  dataset_path=source / (
+                      "evaluation_dataset.json"
+                      if dataset_key == "dna_gc_content"
+                      else "reasoning_evaluation_dataset.json"
+                  ),
+                  manifest_path=source / "benchmark_manifest.json",
+              )
+
+          assert validate_dna_benchmark_science(
+              source / "evaluation_dataset.json"
+          )
+
+          print("All benchmark integrity and scientific validation checks passed.")
+          PY
+
       - name: Build distribution wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
 
-      - name: Verify packaged scientific dataset
-        run: python -c "import glob, zipfile; p = glob.glob('dist/*.whl')[0]; z = zipfile.ZipFile(p); assert 'bio_toolkit/data/evaluation_dataset.json' in z.namelist(); print('Scientific evaluation dataset included in wheel.')"
+      - name: Verify packaged scientific datasets
+        run: |
+          python - <<'PY'
+          import glob
+          import hashlib
+          import json
+          import zipfile
+          from pathlib import Path
+
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, "Expected exactly one distribution wheel."
+
+          source = Path("data")
+          packaged = Path("src/bio_toolkit/data")
+
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              manifest_path = "bio_toolkit/data/benchmark_manifest.json"
+              assert manifest_path in wheel.namelist()
+
+              manifest_bytes = wheel.read(manifest_path)
+              assert manifest_bytes == (
+                  packaged / "benchmark_manifest.json"
+              ).read_bytes()
+
+              manifest = json.loads(manifest_bytes)
+
+              for filename in (
+                  "evaluation_dataset.json",
+                  "reasoning_evaluation_dataset.json",
+              ):
+                  wheel_path = f"bio_toolkit/data/{filename}"
+                  assert wheel_path in wheel.namelist(), (
+                      f"Missing from wheel: {wheel_path}"
+                  )
+
+                  wheel_bytes = wheel.read(wheel_path)
+                  source_bytes = (source / filename).read_bytes()
+                  package_bytes = (packaged / filename).read_bytes()
+
+                  assert wheel_bytes == source_bytes == package_bytes, (
+                      f"Dataset mismatch: {filename}"
+                  )
+
+              for record in manifest["datasets"].values():
+                  filename = record["file"]
+                  wheel_bytes = wheel.read(
+                      f"bio_toolkit/data/{filename}"
+                  )
+                  actual_hash = hashlib.sha256(wheel_bytes).hexdigest()
+
+                  assert actual_hash == record["sha256"], (
+                      f"Wheel checksum mismatch: {filename}"
+                  )
+
+          print("All scientific datasets and checksums verified in wheel.")
+          PY
