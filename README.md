@@ -652,6 +652,51 @@ The CLI reports:
 
 A completed benchmark execution does not necessarily mean the model passed the scientific tests. Interpret the score and individual test results separately from execution status.
 
+### 1.1 AI Benchmark Repeatability Analysis
+
+The toolkit supports repeatability analysis across multiple benchmark executions. This functionality evaluates whether the same AI model produces consistent scientific results across repeated runs using the same dataset and prompt version.
+
+First, generate and save multiple benchmark reports:
+
+```powershell
+bio-benchmark --provider ollama --model qwen2.5:1.5b --output reports/run1.json
+bio-benchmark --provider ollama --model qwen2.5:1.5b --output reports/run2.json
+```
+
+Analyze the repeated benchmark runs:
+
+```powershell
+bio-benchmark repeatability --input reports/run1.json reports/run2.json --output reports/repeatability.json
+```
+
+Display repeatability command options:
+
+```powershell
+bio-benchmark repeatability --help
+```
+
+**Repeatability analysis requirements:**
+
+- At least two benchmark reports are required.
+- Reports must use compatible provider and model identities.
+- Model version, prompt version, dataset identity, and ordered test-case definitions must be compatible.
+- Each report must contain a valid, unique evaluation timestamp.
+
+**Analysis metrics:**
+
+| Analysis area | Metrics |
+|---|---|
+| Scientific accuracy | Mean, median, minimum, maximum, range, and population standard deviation |
+| Case-level consistency | Per-case pass rate, output consistency, and unstable cases |
+| Operational reliability | Provider failures, invalid responses, missing responses, incorrect answers, and successful generations |
+| Operational variability | Execution duration and available token-usage statistics |
+
+The repeatability report preserves the individual run results and provides a structured JSON summary containing model identity, dataset information, accuracy statistics, case-level analysis, and operational reliability metrics.
+
+**Important:** Scientific accuracy, output consistency, operational reliability, and execution variability are evaluated separately. A model can achieve similar accuracy across runs while producing different outputs for individual test cases.
+
+The analysis does not modify the original benchmark reports or alter the scientific evaluation criteria.
+
 ### 2. Run automated tests
 
 ```bash
