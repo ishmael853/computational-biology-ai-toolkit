@@ -2,6 +2,7 @@ import json
 import logging
 import math
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from bio_toolkit.benchmark_dataset import load_evaluation_dataset
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
 SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
+USAGE_METRICS = ("prompt_eval_count", "eval_count")
 
 GC_CONTRIBUTIONS = """
 Use these GC contributions for each nucleotide:
@@ -136,6 +138,8 @@ def run_ai_benchmark(
         model_name,
     )
 
+    benchmark_started = perf_counter()
+
     dataset_data = load_evaluation_dataset(dataset_path)
     dataset = dataset_data["test_cases"]
 
@@ -143,6 +147,11 @@ def run_ai_benchmark(
 
     responses: list[dict[str, Any]] = []
     provider_errors: list[dict[str, str]] = []
+    observed_providers: set[str] = set()
+    observed_models: set[str] = set()
+    usage_totals: dict[str, int] = {}
+    finish_reasons: dict[str, int] = {}
+    successful_generations = 0
 
     for case in dataset:
         case_id = case["id"]
@@ -156,7 +165,34 @@ def run_ai_benchmark(
                     timeout=timeout,
                 )
             )
+
+            successful_generations += 1
             parsed_answer = parse_model_answer(generated.content)
+
+            if generated.provider.strip():
+                observed_providers.add(generated.provider.strip())
+
+            if generated.model_name.strip():
+                observed_models.add(generated.model_name.strip())
+
+            if isinstance(generated.usage, dict):
+                for metric in USAGE_METRICS:
+                    value = generated.usage.get(metric)
+
+                    if (
+                        isinstance(value, int)
+                        and not isinstance(value, bool)
+                        and value >= 0
+                    ):
+                        usage_totals[metric] = usage_totals.get(metric, 0) + value
+
+            finish_reason = generated.finish_reason
+
+            if isinstance(finish_reason, str) and finish_reason.strip():
+                normalized_reason = finish_reason.strip()[:64]
+                finish_reasons[normalized_reason] = (
+                    finish_reasons.get(normalized_reason, 0) + 1
+                )
 
         except AIProviderError as exc:
             logger.warning(
@@ -194,17 +230,27 @@ def run_ai_benchmark(
         dataset_path=dataset_path,
     )
 
+    duration_seconds = round(perf_counter() - benchmark_started, 6)
+
     logger.info(
-        "AI benchmark evaluation completed: %s cases submitted.",
+        "AI benchmark evaluation completed: %s cases submitted in %.6f seconds.",
         len(responses),
+        duration_seconds,
     )
 
     report["execution"] = {
         "provider": model_metadata["provider"],
         "model_name": model_name,
         "prompt_version": prompt_version,
+        "timeout_seconds": timeout,
+        "duration_seconds": duration_seconds,
         "cases_submitted": len(responses),
         "dataset_cases": len(dataset),
+        "successful_generations": successful_generations,
+        "observed_providers": sorted(observed_providers),
+        "observed_models": sorted(observed_models),
+        "usage_totals": usage_totals,
+        "finish_reasons": finish_reasons,
         "provider_errors": provider_errors,
     }
 

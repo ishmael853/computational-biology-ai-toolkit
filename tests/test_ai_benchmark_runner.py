@@ -53,6 +53,25 @@ class FakeProvider:
         )
 
 
+class MetadataProvider(FakeProvider):
+    """Provider returning optional usage and completion metadata."""
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        generated = super().generate(request)
+
+        return GenerationResponse(
+            provider=generated.provider,
+            model_name=generated.model_name,
+            content=generated.content,
+            raw_response=generated.raw_response,
+            usage={
+                "prompt_eval_count": 10,
+                "eval_count": 5,
+            },
+            finish_reason="stop",
+        )
+
+
 class InvalidResponseProvider:
     """Provider that returns malformed structured output."""
 
@@ -141,15 +160,60 @@ def test_generic_runner_records_execution_metadata():
         model_name="test-model",
     )
 
-    assert report["execution"]["provider"] == "Fake Provider"
-    assert report["execution"]["model_name"] == "test-model"
-    assert report["execution"]["prompt_version"] == "gc-content-v2"
-    assert report["execution"]["cases_submitted"] == 15
-    assert report["execution"]["dataset_cases"] == 15
-    assert report["execution"]["provider_errors"] == []
+    execution = report["execution"]
+
+    assert execution["provider"] == "Fake Provider"
+    assert execution["model_name"] == "test-model"
+    assert execution["prompt_version"] == "gc-content-v2"
+    assert execution["timeout_seconds"] == 120
+    assert isinstance(execution["duration_seconds"], float)
+    assert execution["duration_seconds"] >= 0
+    assert execution["cases_submitted"] == 15
+    assert execution["dataset_cases"] == 15
+    assert execution["successful_generations"] == 15
+    assert execution["observed_providers"] == ["Fake Provider"]
+    assert execution["observed_models"] == ["test-model"]
+    assert execution["usage_totals"] == {}
+    assert execution["finish_reasons"] == {}
+    assert execution["provider_errors"] == []
 
 
-def test_generic_runner_uses_standardized_generation_requests():
+def test_generic_runner_aggregates_provider_execution_metadata():
+    report = run_ai_benchmark(
+        provider=MetadataProvider(),
+        model_name="test-model",
+        timeout=45,
+    )
+
+    execution = report["execution"]
+
+    assert execution["timeout_seconds"] == 45
+    assert execution["successful_generations"] == 15
+    assert execution["observed_providers"] == ["Fake Provider"]
+    assert execution["observed_models"] == ["test-model"]
+    assert execution["usage_totals"] == {
+        "prompt_eval_count": 150,
+        "eval_count": 75,
+    }
+    assert execution["finish_reasons"] == {"stop": 15}
+
+
+def test_generic_runner_records_partial_generation_success():
+    provider = FakeProvider(fail_on={"DNA001", "DNA003"})
+
+    report = run_ai_benchmark(
+        provider=provider,
+        model_name="test-model",
+    )
+
+    execution = report["execution"]
+
+    assert execution["cases_submitted"] == 15
+    assert execution["successful_generations"] == 13
+    assert len(execution["provider_errors"]) == 2
+
+
+def test_generic_runner_passes_standardized_generation_requests():
     provider = FakeProvider()
 
     run_ai_benchmark(
