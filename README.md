@@ -185,6 +185,23 @@ Features include:
 - Local `.env` support through `python-dotenv`.
 - Configuration validation and safe defaults.
 - Environment-file exclusion through Git.
+- Installed `bio-benchmark` command-line entry point.
+
+### 10. Provider-Independent AI Benchmark Architecture
+
+The AI benchmark architecture separates provider integration from scientific evaluation.
+
+It includes:
+
+- A common AI provider interface.
+- Structured generation request and response models.
+- Provider factory for provider selection.
+- Ollama adapter implementing the provider interface.
+- Provider-independent benchmark execution.
+- Standardized evaluation reports.
+- Configurable model, dataset, timeout, and prompt version.
+
+Ollama is currently the supported provider. The architecture is designed to accommodate additional providers in future development.
 
 ---
 
@@ -194,42 +211,45 @@ The toolkit separates scientific evaluation, model integration, execution superv
 
 ```text
                  SCIENTIFIC BENCHMARK DATA
-                           |
-                           v
-              +-------------------------+
-              |    Benchmark Dataset    |
-              +-------------------------+
-                           |
-              +------------+------------+
-              |                         |
-              v                         v
-     Reference Implementation    External AI Provider
-              |                         |
-              |                         v
-              |                  Generated Response
-              |                         |
-              |                         v
-              |                  Response Evaluation
-              |                         |
-              |                  Generated Python Code
-              |                         |
-              |                         v
-              |                  Docker Sandbox
-              |                         |
-              +------------+------------+
-                           |
-                           v
-               Scientific Validation
-                           |
-                           v
-                Execution Reporting
-                           |
-                           v
-              Benchmark and Analytics
-                           |
-                           v
-                JSON Reports and
-                 Visualizations
+                          |
+                          v
+             +-------------------------+
+             |    Benchmark Dataset    |
+             +-------------------------+
+                          |
+             +------------+------------+
+             |                         |
+             v                         v
+    Reference Implementation    AI Provider Interface
+             |                         |
+             |                         v
+             |                  Ollama Adapter
+             |                         |
+             |                         v
+             |                  Generated Response
+             |                         |
+             |                         v
+             |                  Response Evaluation
+             |                         |
+             |                  Generated Python Code
+             |                         |
+             |                         v
+             |                  Docker Sandbox
+             |                         |
+             +------------+------------+
+                          |
+                          v
+              Scientific Validation
+                          |
+                          v
+               Execution Reporting
+                          |
+                          v
+             Benchmark and Analytics
+                          |
+                          v
+               JSON Reports and
+                Visualizations
 ```
 
 The scientific reasoning evaluator operates alongside code evaluation. Integrated reporting combines the results only when explicit candidate-to-assessment relationships are provided.
@@ -292,9 +312,11 @@ computational-biology-ai-toolkit/
 │   ├── ai-evaluation-pipeline.md
 │   ├── docker-sandbox-architecture.md
 │   ├── ollama-integration-workflow.md
+│   ├── scientific-benchmark-governance.md
 │   └── reproducible-demonstrations.md
 │
 ├── examples/
+│   ├── README.md
 │   └── external_model_submission.json
 │
 ├── outputs/
@@ -303,8 +325,7 @@ computational-biology-ai-toolkit/
 │   ├── external_model_evaluation_report.json
 │   ├── integrated_evaluation_report.json
 │   ├── reasoning_evaluation_report.json
-│   ├── scientific_experiment_report.json
-│   └── scientific visualizations/
+│   └── scientific_experiment_report.json
 │
 ├── sandbox/
 │   ├── Dockerfile
@@ -313,7 +334,9 @@ computational-biology-ai-toolkit/
 ├── src/
 │   └── bio_toolkit/
 │       ├── data/
-│       │   └── evaluation_dataset.json
+│       │   ├── evaluation_dataset.json
+│       │   ├── benchmark_manifest.json
+│       │   └── reasoning_evaluation_dataset.json
 │       ├── __init__.py
 │       ├── config.py
 │       ├── sequence_analyzer.py
@@ -325,6 +348,7 @@ computational-biology-ai-toolkit/
 │       ├── reporting.py
 │       ├── reference.py
 │       ├── benchmark_dataset.py
+│       ├── benchmark_integrity.py
 │       ├── benchmark_analytics.py
 │       ├── evaluation.py
 │       ├── reasoning_evaluator.py
@@ -332,15 +356,25 @@ computational-biology-ai-toolkit/
 │       ├── dashboard.py
 │       ├── external_model_evaluator.py
 │       ├── external_benchmark_runner.py
+│       ├── ai_benchmark_runner.py
+│       ├── provider_interface.py
+│       ├── provider_factory.py
+│       ├── ollama_adapter.py
 │       ├── ollama_provider.py
 │       ├── ollama_benchmark_runner.py
 │       ├── ollama_sandbox_integration.py
+│       ├── cli.py
 │       ├── sandbox_config.py
 │       ├── sandbox_executor.py
 │       ├── scientific_validator.py
 │       └── execution_reporting.py
 │
 ├── tests/
+│   ├── test_ai_benchmark_runner.py
+│   ├── test_benchmark_integrity.py
+│   ├── test_cli.py
+│   ├── test_ollama_adapter.py
+│   └── test_provider_factory.py
 │
 ├── generate_visualizations.py
 ├── run_scientific_experiment.py
@@ -359,6 +393,8 @@ computational-biology-ai-toolkit/
 ├── pytest.ini
 └── README.md
 ```
+
+*This is a representative structure. Additional modules and tests are present in the repository.*
 
 ---
 
@@ -404,6 +440,8 @@ python -m pip install -e ".[dev]"
 ```
 
 The development installation uses editable mode, so changes to the source code are immediately available without reinstalling the package.
+
+The editable installation also registers the `bio-benchmark` command-line interface.
 
 ### 4. Optional Docker setup
 
@@ -540,59 +578,129 @@ The function returns a dictionary containing the benchmark report.
 
 **Important:** This direct benchmark evaluates model responses against the existing external evaluator. It does not execute generated Python code. Sandboxed code execution is handled by the separate Docker integration workflow.
 
-
+---
 
 ## Running the Toolkit
 
-Run automated tests:
+### 1. Provider-Independent AI Benchmark CLI
+
+The toolkit provides an installed command-line interface for running scientific AI benchmark evaluations.
+
+Display available options:
+
+```powershell
+bio-benchmark --help
+```
+
+Run the benchmark using the configured provider and model:
+
+```powershell
+bio-benchmark
+```
+
+Specify the provider and model explicitly:
+
+```powershell
+bio-benchmark --provider ollama --model qwen2.5:1.5b
+```
+
+Save the benchmark report as JSON:
+
+```powershell
+bio-benchmark --provider ollama --model qwen2.5:1.5b --output reports/ai-benchmark.json
+```
+
+Use a custom dataset and request timeout:
+
+```powershell
+bio-benchmark --dataset path/to/your_dataset.json --timeout 180
+```
+
+Specify a prompt version and logging level:
+
+```powershell
+bio-benchmark --prompt-version gc-content-v2 --log-level DEBUG
+```
+
+### CLI Arguments
+
+| Argument | Description | Default |
+|---|---|---|
+| `--provider` | AI provider to use | Configured provider (`ollama`) |
+| `--model` | Model identifier | Configured Ollama model |
+| `--dataset` | Optional custom benchmark dataset | Packaged default dataset |
+| `--output` | Optional JSON report destination | No file output |
+| `--timeout` | Request timeout in seconds | Configured timeout |
+| `--prompt-version` | Benchmark prompt version | `gc-content-v2` |
+| `--log-level` | Logging verbosity | Configured logging level |
+| `--help` | Displays available command options | — |
+
+**Current provider support:** Ollama is the only implemented provider. The provider interface and factory are designed to support additional integrations in future development.
+
+**Custom datasets:** Replace `path/to/your_dataset.json` with the actual path to an existing compatible dataset. The example path is illustrative.
+
+The CLI reports:
+
+- Provider and model information.
+- Prompt version.
+- Number of submitted test cases.
+- Passed and failed test cases.
+- Accuracy score.
+- Missing responses.
+- Evaluation timestamp.
+- Optional JSON report location.
+
+A completed benchmark execution does not necessarily mean the model passed the scientific tests. Interpret the score and individual test results separately from execution status.
+
+### 2. Run automated tests
 
 ```bash
 python -m pytest
 ```
 
-Generate scientific visualizations:
+### 3. Generate scientific visualizations
 
 ```bash
 python generate_visualizations.py
 ```
 
-Run a reproducible scientific experiment:
+### 4. Run a reproducible scientific experiment
 
 ```bash
 python run_scientific_experiment.py
 ```
 
-Run AI scientific code evaluation:
+### 5. Run AI scientific code evaluation
 
 ```bash
 python run_evaluation.py
 ```
 
-Generate benchmark analytics:
+### 6. Generate benchmark analytics
 
 ```bash
 python run_benchmark_analytics.py
 ```
 
-Evaluate scientific reasoning:
+### 7. Evaluate scientific reasoning
 
 ```bash
 python run_reasoning_evaluation.py
 ```
 
-Run integrated evaluation:
+### 8. Run integrated evaluation
 
 ```bash
 python run_integrated_evaluation.py
 ```
 
-Generate the evaluation dashboard:
+### 9. Generate the evaluation dashboard
 
 ```bash
 python run_dashboard.py
 ```
 
-Run the external model benchmark runner:
+### 10. Run the external model benchmark runner
 
 ```bash
 python run_external_benchmark.py
@@ -689,24 +797,24 @@ The project includes a Docker-based execution manager for untrusted, AI-generate
 
 ```text
 AI-Generated Python Code
-          |
-          v
-    Source Validation
-          |
-          v
-    Execution Manager
-          |
-          v
-     Docker Container
-          |
-          v
-   Scientific Test Cases
-          |
-          v
-   Scientific Validator
-          |
-          v
- Structured Execution Report
+         |
+         v
+   Source Validation
+         |
+         v
+   Execution Manager
+         |
+         v
+    Docker Container
+         |
+         v
+  Scientific Test Cases
+         |
+         v
+  Scientific Validator
+         |
+         v
+Structured Execution Report
 ```
 
 ### Security controls
@@ -780,14 +888,17 @@ The reasoning assessments are scored separately from code candidates unless expl
 
 ### Test suite status
 
-The latest verified full test run during M20.5 development reported:
+The latest fully verified test run during M22 development reported:
 
-- **566 automated tests passed.**
+- **668 automated tests passed.**
 - **1 optional Docker security test skipped.**
+- Project-wide MyPy checks passed.
+- Project-wide Ruff lint checks passed.
+- Ruff formatting checks passed.
 
 The test suite covers configuration, scientific evaluation, biological sequence processing, model integration, reporting, and sandbox execution.
 
-These figures represent a verified development snapshot and may change as the project evolves.
+These figures represent the M22 verification baseline. Subsequent development changes should be validated with a new full test run before updating this status.
 
 ---
 
@@ -810,19 +921,19 @@ python -m pytest --cov=bio_toolkit --cov-report=term-missing
 Check formatting:
 
 ```powershell
-ruff format --check src tests *.py
+python -m ruff format --check src tests *.py
 ```
 
 Run lint checks:
 
 ```powershell
-ruff check src tests
+python -m ruff check src tests
 ```
 
 Run static type checks:
 
 ```powershell
-mypy src/bio_toolkit
+python -m mypy src/bio_toolkit
 ```
 
 ### Continuous Integration
@@ -876,7 +987,7 @@ Depending on the evaluation workflow, reports may include:
 
 Scientific experiment reporting also supports input hashing and reproducibility metadata.
 
-Generated reports are stored in `outputs/` for inspection and comparison.
+Generated reports can be stored in `outputs/` or another configured output directory for inspection and comparison.
 
 ---
 
@@ -896,6 +1007,7 @@ Important limitations include:
 - Sample DNA sequences are synthetic and are not experimental biological observations.
 - Statistical significance does not necessarily imply biological significance.
 - Docker reduces execution risk but does not guarantee complete isolation from every possible attack.
+- The current provider-independent architecture implements Ollama only; other providers are future extensions.
 
 The project retains unsuccessful experimental results rather than manually altering them to improve reported performance.
 

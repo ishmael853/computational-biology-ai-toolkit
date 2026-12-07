@@ -17,6 +17,9 @@ dependencies = [
     "python-dotenv>=1.2.1",
 ]
 
+[project.scripts]
+bio-benchmark = "bio_toolkit.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest==9.2.0",
