@@ -2,6 +2,7 @@ from typing import Any
 
 from bio_toolkit.config import settings
 from bio_toolkit.ollama_provider import (
+    DEFAULT_MAX_RESPONSE_BYTES,
     DEFAULT_OLLAMA_URL,
     OllamaProviderError,
     generate_ollama_response,
@@ -21,11 +22,20 @@ class OllamaAdapter:
     def __init__(
         self,
         base_url: str = DEFAULT_OLLAMA_URL,
+        max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
     ) -> None:
         if not isinstance(base_url, str) or not base_url.strip():
             raise ValueError("base_url must be a non-empty string.")
 
+        if (
+            isinstance(max_response_bytes, bool)
+            or not isinstance(max_response_bytes, int)
+            or max_response_bytes <= 0
+        ):
+            raise ValueError("max_response_bytes must be a positive integer.")
+
         self.base_url = base_url.rstrip("/")
+        self.max_response_bytes = max_response_bytes
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
         """Generate a standardized response using Ollama."""
@@ -39,6 +49,7 @@ class OllamaAdapter:
                 model_name=request.model_name,
                 base_url=self.base_url,
                 timeout=request.timeout,
+                max_response_bytes=self.max_response_bytes,
             )
 
         except OllamaProviderError as exc:
@@ -88,4 +99,7 @@ class OllamaAdapter:
 def create_ollama_adapter() -> OllamaAdapter:
     """Create an Ollama adapter using the application configuration."""
 
-    return OllamaAdapter(base_url=settings.ollama_base_url)
+    return OllamaAdapter(
+        base_url=settings.ollama_base_url,
+        max_response_bytes=settings.ollama_max_response_bytes,
+    )

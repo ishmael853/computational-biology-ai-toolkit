@@ -12,6 +12,7 @@ SUPPORTED_AI_PROVIDERS = {"ollama"}
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_TIMEOUT = 120
+DEFAULT_OLLAMA_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 VALID_ENVIRONMENTS = {"development", "testing", "production"}
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -24,6 +25,7 @@ class Settings:
     ollama_model: str
     ollama_timeout: int
     log_level: str
+    ollama_max_response_bytes: int = DEFAULT_OLLAMA_MAX_RESPONSE_BYTES
     ai_provider: str = DEFAULT_AI_PROVIDER
 
 
@@ -40,24 +42,19 @@ def load_settings(
     if environment not in VALID_ENVIRONMENTS:
         raise ValueError("APP_ENV must be development, testing, or production.")
 
-    ai_provider = (
-        environ.get(
-            "AI_PROVIDER",
-            DEFAULT_AI_PROVIDER,
-        )
-        .strip()
-        .lower()
-    )
+    ai_provider = environ.get("AI_PROVIDER", DEFAULT_AI_PROVIDER).strip().lower()
 
     if ai_provider not in SUPPORTED_AI_PROVIDERS:
         supported = ", ".join(sorted(SUPPORTED_AI_PROVIDERS))
         raise ValueError(f"AI_PROVIDER must be one of: {supported}.")
 
     base_url = environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL).strip()
-
     model = environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL).strip()
-
     timeout_value = environ.get("OLLAMA_TIMEOUT", str(DEFAULT_OLLAMA_TIMEOUT)).strip()
+    max_response_value = environ.get(
+        "OLLAMA_MAX_RESPONSE_BYTES",
+        str(DEFAULT_OLLAMA_MAX_RESPONSE_BYTES),
+    ).strip()
 
     if not base_url:
         raise ValueError("OLLAMA_BASE_URL cannot be empty.")
@@ -78,6 +75,16 @@ def load_settings(
     if timeout <= 0:
         raise ValueError("OLLAMA_TIMEOUT must be a positive integer.")
 
+    try:
+        max_response_bytes = int(max_response_value)
+    except ValueError as exc:
+        raise ValueError(
+            "OLLAMA_MAX_RESPONSE_BYTES must be a positive integer."
+        ) from exc
+
+    if max_response_bytes <= 0:
+        raise ValueError("OLLAMA_MAX_RESPONSE_BYTES must be a positive integer.")
+
     log_level = environ.get("LOG_LEVEL", "INFO").strip().upper()
 
     if log_level not in VALID_LOG_LEVELS:
@@ -92,6 +99,7 @@ def load_settings(
         ollama_model=model,
         ollama_timeout=timeout,
         log_level=log_level,
+        ollama_max_response_bytes=max_response_bytes,
         ai_provider=ai_provider,
     )
 

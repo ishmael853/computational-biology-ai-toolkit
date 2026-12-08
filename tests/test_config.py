@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from bio_toolkit.config import (
+    DEFAULT_OLLAMA_MAX_RESPONSE_BYTES,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_TIMEOUT,
     DEFAULT_OLLAMA_URL,
@@ -21,6 +22,7 @@ def test_load_settings_uses_defaults():
         ollama_timeout=DEFAULT_OLLAMA_TIMEOUT,
         log_level="INFO",
     )
+    assert settings.ollama_max_response_bytes == DEFAULT_OLLAMA_MAX_RESPONSE_BYTES
 
 
 def test_load_settings_uses_custom_environment():
@@ -30,6 +32,7 @@ def test_load_settings_uses_custom_environment():
             "OLLAMA_BASE_URL": "http://127.0.0.1:11434/",
             "OLLAMA_MODEL": "custom-model",
             "OLLAMA_TIMEOUT": "60",
+            "OLLAMA_MAX_RESPONSE_BYTES": "2048",
         }
     )
 
@@ -37,6 +40,7 @@ def test_load_settings_uses_custom_environment():
     assert settings.ollama_base_url == "http://127.0.0.1:11434"
     assert settings.ollama_model == "custom-model"
     assert settings.ollama_timeout == 60
+    assert settings.ollama_max_response_bytes == 2048
 
 
 @pytest.mark.parametrize("environment", ["", "staging", "invalid"])
@@ -70,6 +74,15 @@ def test_load_settings_rejects_invalid_timeout(timeout):
         load_settings(environ={"OLLAMA_TIMEOUT": timeout})
 
 
+@pytest.mark.parametrize(
+    "limit",
+    ["invalid", "0", "-1", "1.5", ""],
+)
+def test_load_settings_rejects_invalid_max_response_bytes(limit):
+    with pytest.raises(ValueError, match="OLLAMA_MAX_RESPONSE_BYTES"):
+        load_settings(environ={"OLLAMA_MAX_RESPONSE_BYTES": limit})
+
+
 def test_load_settings_requires_explicit_ollama_url_in_production():
     with pytest.raises(ValueError, match="explicitly configured"):
         load_settings(environ={"APP_ENV": "production"})
@@ -90,19 +103,24 @@ def test_load_settings_accepts_production_configuration():
 def test_load_settings_reads_env_file(tmp_path, monkeypatch):
     env_file = Path(tmp_path) / ".env"
     env_file.write_text(
-        "APP_ENV=testing\nOLLAMA_MODEL=env-file-model\nOLLAMA_TIMEOUT=90\n",
+        "APP_ENV=testing\n"
+        "OLLAMA_MODEL=env-file-model\n"
+        "OLLAMA_TIMEOUT=90\n"
+        "OLLAMA_MAX_RESPONSE_BYTES=4096\n",
         encoding="utf-8",
     )
 
     monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.delenv("OLLAMA_MODEL", raising=False)
     monkeypatch.delenv("OLLAMA_TIMEOUT", raising=False)
+    monkeypatch.delenv("OLLAMA_MAX_RESPONSE_BYTES", raising=False)
 
     settings = load_settings(env_file=env_file)
 
     assert settings.environment == "testing"
     assert settings.ollama_model == "env-file-model"
     assert settings.ollama_timeout == 90
+    assert settings.ollama_max_response_bytes == 4096
 
 
 def test_load_settings_environment_variables_override_env_file(tmp_path, monkeypatch):

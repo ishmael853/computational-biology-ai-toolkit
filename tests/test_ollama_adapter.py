@@ -2,7 +2,9 @@ from unittest.mock import patch
 
 import pytest
 
-from bio_toolkit.ollama_adapter import OllamaAdapter
+from bio_toolkit.config import settings
+from bio_toolkit.ollama_adapter import OllamaAdapter, create_ollama_adapter
+from bio_toolkit.ollama_provider import DEFAULT_MAX_RESPONSE_BYTES
 from bio_toolkit.provider_interface import (
     AIProviderError,
     GenerationRequest,
@@ -50,6 +52,38 @@ def test_adapter_normalizes_ollama_response(
         "eval_count": 20,
     }
     assert response.finish_reason == "stop"
+
+
+def test_adapter_passes_response_limit_to_provider(
+    valid_request: GenerationRequest,
+) -> None:
+    raw_response = {
+        "model": "qwen2.5:1.5b",
+        "message": {"content": "A valid response."},
+    }
+    custom_limit = 2048
+    adapter = OllamaAdapter(max_response_bytes=custom_limit)
+
+    with patch(
+        "bio_toolkit.ollama_adapter.generate_ollama_response",
+        return_value=raw_response,
+    ) as mock_generate:
+        adapter.generate(valid_request)
+
+    assert mock_generate.call_args.kwargs["max_response_bytes"] == custom_limit
+
+
+def test_adapter_uses_default_response_limit() -> None:
+    adapter = OllamaAdapter()
+
+    assert adapter.max_response_bytes == DEFAULT_MAX_RESPONSE_BYTES
+
+
+def test_create_adapter_uses_application_configuration() -> None:
+    adapter = create_ollama_adapter()
+
+    assert adapter.base_url == settings.ollama_base_url
+    assert adapter.max_response_bytes == settings.ollama_max_response_bytes
 
 
 def test_adapter_uses_requested_model_when_response_omits_model(
@@ -151,3 +185,9 @@ def test_adapter_rejects_invalid_request_type(
 def test_adapter_rejects_empty_base_url(base_url: str) -> None:
     with pytest.raises(ValueError, match="base_url"):
         OllamaAdapter(base_url=base_url)
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.5, "1024"])
+def test_adapter_rejects_invalid_response_limit(limit: object) -> None:
+    with pytest.raises(ValueError, match="max_response_bytes"):
+        OllamaAdapter(max_response_bytes=limit)  # type: ignore[arg-type]

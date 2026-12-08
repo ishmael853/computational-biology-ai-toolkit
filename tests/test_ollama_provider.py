@@ -6,8 +6,10 @@ from urllib.error import HTTPError, URLError
 import pytest
 
 from bio_toolkit.ollama_provider import (
+    DEFAULT_MAX_RESPONSE_BYTES,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_URL,
+    MAX_ERROR_BODY_BYTES,
     OllamaProviderError,
     generate_ollama_response,
 )
@@ -27,15 +29,17 @@ def mock_ollama_response(content=""):
 @patch("bio_toolkit.ollama_provider.urlopen")
 def test_generate_ollama_response_success(mock_urlopen):
     response_data = mock_ollama_response()
+    response_bytes = json.dumps(response_data).encode()
+
     mock_response = MagicMock()
     mock_response.__enter__.return_value = mock_response
-    mock_response.read.return_value = json.dumps(response_data).encode()
-
+    mock_response.read.return_value = response_bytes
     mock_urlopen.return_value = mock_response
 
     result = generate_ollama_response("Calculate GC content.")
 
     assert result == response_data
+    mock_response.read.assert_called_once_with(DEFAULT_MAX_RESPONSE_BYTES + 1)
 
     request = mock_urlopen.call_args.args[0]
     payload = json.loads(request.data.decode())
@@ -60,11 +64,56 @@ def test_generate_ollama_response_success(mock_urlopen):
         ({"prompt": "Calculate", "timeout": -1}, "timeout"),
         ({"prompt": "Calculate", "timeout": True}, "timeout"),
         ({"prompt": "Calculate", "timeout": 1.5}, "timeout"),
+        ({"prompt": "Calculate", "max_response_bytes": 0}, "max_response_bytes"),
+        ({"prompt": "Calculate", "max_response_bytes": -1}, "max_response_bytes"),
+        ({"prompt": "Calculate", "max_response_bytes": True}, "max_response_bytes"),
+        ({"prompt": "Calculate", "max_response_bytes": 1.5}, "max_response_bytes"),
+        ({"prompt": "Calculate", "max_response_bytes": "1024"}, "max_response_bytes"),
     ],
 )
 def test_generate_ollama_response_rejects_invalid_inputs(kwargs, message):
     with pytest.raises(ValueError, match=message):
         generate_ollama_response(**kwargs)
+
+
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generate_ollama_response_accepts_response_exactly_at_limit(mock_urlopen):
+    response_data = mock_ollama_response()
+    response_bytes = json.dumps(response_data).encode()
+    limit = len(response_bytes)
+
+    mock_response = MagicMock()
+    mock_response.__enter__.return_value = mock_response
+    mock_response.read.return_value = response_bytes
+    mock_urlopen.return_value = mock_response
+
+    result = generate_ollama_response(
+        "Calculate GC content.",
+        max_response_bytes=limit,
+    )
+
+    assert result == response_data
+    mock_response.read.assert_called_once_with(limit + 1)
+
+
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generate_ollama_response_rejects_oversized_response(mock_urlopen):
+    response_data = mock_ollama_response()
+    response_bytes = json.dumps(response_data).encode()
+    limit = len(response_bytes) - 1
+
+    mock_response = MagicMock()
+    mock_response.__enter__.return_value = mock_response
+    mock_response.read.return_value = response_bytes
+    mock_urlopen.return_value = mock_response
+
+    with pytest.raises(OllamaProviderError, match="exceeded the configured size limit"):
+        generate_ollama_response(
+            "Calculate GC content.",
+            max_response_bytes=limit,
+        )
+
+    mock_response.read.assert_called_once_with(limit + 1)
 
 
 @patch("bio_toolkit.ollama_provider.urlopen")
@@ -80,6 +129,35 @@ def test_generate_ollama_response_http_error(mock_urlopen):
 
     with pytest.raises(OllamaProviderError, match="HTTP 500"):
         generate_ollama_response("Calculate GC content.")
+
+
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generate_ollama_response_bounds_http_error_body(mock_urlopen):
+    class TrackingBytesIO(BytesIO):
+        def __init__(self, content):
+            super().__init__(content)
+            self.read_sizes = []
+
+        def read(self, size=-1):
+            self.read_sizes.append(size)
+            return super().read(size)
+
+    error_body = b"E" * (MAX_ERROR_BODY_BYTES * 2)
+    error_stream = TrackingBytesIO(error_body)
+
+    error = HTTPError(
+        url="http://localhost:11434/api/chat",
+        code=500,
+        msg="Internal Server Error",
+        hdrs=None,
+        fp=error_stream,
+    )
+    mock_urlopen.side_effect = error
+
+    with pytest.raises(OllamaProviderError, match="error response truncated"):
+        generate_ollama_response("Calculate GC content.")
+
+    assert error_stream.read_sizes == [MAX_ERROR_BODY_BYTES]
 
 
 @patch("bio_toolkit.ollama_provider.urlopen")
@@ -124,9 +202,7 @@ def test_generate_ollama_response_rejects_invalid_responses(
 
 
 @patch("bio_toolkit.ollama_provider.urlopen")
-def test_generate_ollama_response_uses_custom_configuration(
-    mock_urlopen,
-):
+def test_generate_ollama_response_uses_custom_configuration(mock_urlopen):
     response_data = mock_ollama_response()
     mock_response = MagicMock()
     mock_response.__enter__.return_value = mock_response
@@ -138,6 +214,7 @@ def test_generate_ollama_response_uses_custom_configuration(
         model_name="custom-model",
         base_url="http://127.0.0.1:11434/",
         timeout=60,
+        max_response_bytes=2048,
     )
 
     request = mock_urlopen.call_args.args[0]
@@ -146,6 +223,7 @@ def test_generate_ollama_response_uses_custom_configuration(
     assert request.full_url == "http://127.0.0.1:11434/api/chat"
     assert payload["model"] == "custom-model"
     assert mock_urlopen.call_args.kwargs["timeout"] == 60
+    mock_response.read.assert_called_once_with(2049)
 
 
 @patch("bio_toolkit.ollama_provider.urlopen")

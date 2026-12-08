@@ -116,6 +116,6 @@ def check_ollama_readiness(
         service_available=True,
         model_available=False,
         message=(
-            "Ollama service is available, but the requested model " "is not installed."
+            "Ollama service is available, but the requested model is not installed."
         ),
     )
