@@ -51,23 +51,28 @@ class _BoundedOutputCollector:
         self.limit = limit
         self.data = bytearray()
         self.truncated = False
+        self.error: OSError | ValueError | None = None
         self._lock = threading.Lock()
 
     def collect(self) -> None:
-        while True:
-            chunk = self.stream.read1(8192)
+        try:
+            while True:
+                chunk = self.stream.read1(8192)
 
-            if not chunk:
-                break
+                if not chunk:
+                    break
 
+                with self._lock:
+                    remaining = self.limit - len(self.data)
+
+                    if remaining > 0:
+                        self.data.extend(chunk[:remaining])
+
+                    if len(chunk) > remaining:
+                        self.truncated = True
+        except (OSError, ValueError) as exc:
             with self._lock:
-                remaining = self.limit - len(self.data)
-
-                if remaining > 0:
-                    self.data.extend(chunk[:remaining])
-
-                if len(chunk) > remaining:
-                    self.truncated = True
+                self.error = exc
 
     def get_text(self) -> str:
         with self._lock:
@@ -214,6 +219,8 @@ def execute_python_code(
     except OSError as exc:
         raise SandboxExecutionError(f"Unable to start Docker execution: {exc}") from exc
 
+    except subprocess.SubprocessError as exc:
+        raise SandboxExecutionError(f"Unable to start Docker execution: {exc}") from exc
     assert process.stdin is not None
     assert process.stdout is not None
     assert process.stderr is not None
@@ -236,19 +243,73 @@ def execute_python_code(
         daemon=True,
     )
 
-    stdout_thread.start()
-    stderr_thread.start()
+    started_threads: list[threading.Thread] = []
 
     try:
-        process.stdin.write(source_code.encode("utf-8"))
-        process.stdin.close()
-    except BrokenPipeError, OSError:
+        stdout_thread.start()
+        started_threads.append(stdout_thread)
+
+        stderr_thread.start()
+        started_threads.append(stderr_thread)
+    except (OSError, RuntimeError) as exc:
         try:
             process.stdin.close()
         except OSError:
             pass
 
-    termination_error: SandboxExecutionError | None = None
+        termination_error: SandboxExecutionError | None = None
+        try:
+            _terminate_process(process)
+        except SandboxExecutionError as termination_exc:
+            termination_error = termination_exc
+        finally:
+            _cleanup_container(container_name)
+
+        for thread in started_threads:
+            thread.join(timeout=5)
+
+        if termination_error is not None:
+            raise termination_error from exc
+
+        raise SandboxExecutionError(
+            f"Unable to start Docker output collection: {exc}"
+        ) from exc
+
+    source_bytes = source_code.encode("utf-8")
+
+    def validate_source_write(bytes_written: int) -> None:
+        if bytes_written != len(source_bytes):
+            raise OSError("Docker accepted an incomplete source-code write.")
+
+    try:
+        bytes_written = process.stdin.write(source_bytes)
+        validate_source_write(bytes_written)
+        process.stdin.close()
+    except (BrokenPipeError, OSError) as exc:
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+
+        termination_error = None
+        try:
+            _terminate_process(process)
+        except SandboxExecutionError as termination_exc:
+            termination_error = termination_exc
+        finally:
+            _cleanup_container(container_name)
+
+        stdout_thread.join(timeout=5)
+        stderr_thread.join(timeout=5)
+
+        if termination_error is not None:
+            raise termination_error from exc
+
+        raise SandboxExecutionError(
+            f"Unable to submit source code to Docker: {exc}"
+        ) from exc
+
+    termination_error = None
 
     try:
         process.wait(timeout=timeout_seconds)
@@ -272,6 +333,16 @@ def execute_python_code(
         raise SandboxExecutionError(
             "Output collection did not finish within the allowed time."
         )
+
+    if stdout_collector.error is not None:
+        raise SandboxExecutionError(
+            f"Unable to collect Docker stdout: {stdout_collector.error}"
+        ) from stdout_collector.error
+
+    if stderr_collector.error is not None:
+        raise SandboxExecutionError(
+            f"Unable to collect Docker stderr: {stderr_collector.error}"
+        ) from stderr_collector.error
 
     duration = time.monotonic() - started_at
 

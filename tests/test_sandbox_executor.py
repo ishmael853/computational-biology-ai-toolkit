@@ -202,6 +202,34 @@ def test_output_collector_handles_empty_stream():
     assert collector.was_truncated() is False
 
 
+class FailingReadStream:
+    def read1(self, size):
+        raise OSError("Simulated pipe read failure")
+
+
+def test_output_collector_records_read_error():
+    collector = _BoundedOutputCollector(FailingReadStream(), limit=5)
+
+    collector.collect()
+
+    assert isinstance(collector.error, OSError)
+    assert str(collector.error) == "Simulated pipe read failure"
+
+
+def test_execution_reports_stdout_collection_failure():
+    process = FakeProcess()
+    process.stdout = FailingReadStream()
+
+    with (
+        mock_process(process),
+        pytest.raises(
+            SandboxExecutionError,
+            match="Unable to collect Docker stdout",
+        ),
+    ):
+        execute_python_code("print('test')")
+
+
 def test_stdout_output_limit_is_enforced():
     process = FakeProcess(stdout=b"A" * (MAX_OUTPUT_BYTES + 100))
 
@@ -276,6 +304,15 @@ def test_docker_os_error_raises_sandbox_error():
     with patch(
         "bio_toolkit.sandbox_executor.subprocess.Popen",
         side_effect=OSError("Docker unavailable"),
+    ):
+        with pytest.raises(SandboxExecutionError, match="Unable to start Docker"):
+            execute_python_code("print('test')")
+
+
+def test_docker_subprocess_error_raises_sandbox_error():
+    with patch(
+        "bio_toolkit.sandbox_executor.subprocess.Popen",
+        side_effect=subprocess.SubprocessError("Docker spawn failed"),
     ):
         with pytest.raises(SandboxExecutionError, match="Unable to start Docker"):
             execute_python_code("print('test')")
@@ -372,7 +409,7 @@ def test_cleanup_suppresses_subprocess_errors():
         _cleanup_container("bio-ai-exec-test")
 
 
-def test_broken_pipe_during_source_submission():
+def test_broken_pipe_during_source_submission_terminates_process():
     process = FakeProcess()
 
     with (
@@ -382,14 +419,16 @@ def test_broken_pipe_during_source_submission():
             "write",
             side_effect=BrokenPipeError("Pipe closed"),
         ),
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+        pytest.raises(SandboxExecutionError, match="Unable to submit source code"),
     ):
-        result = execute_python_code("print('test')")
+        execute_python_code("print('test')")
 
-    assert result.timed_out is False
-    assert result.returncode == 0
+    assert process.killed is True
+    mock_cleanup.assert_called_once()
 
 
-def test_broken_pipe_and_stdin_close_error_are_handled():
+def test_broken_pipe_and_stdin_close_error_still_terminate_process():
     process = FakeProcess()
 
     with (
@@ -404,11 +443,28 @@ def test_broken_pipe_and_stdin_close_error_are_handled():
             "close",
             side_effect=OSError("Pipe already closed"),
         ),
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+        pytest.raises(SandboxExecutionError, match="Unable to submit source code"),
     ):
-        result = execute_python_code("print('test')")
+        execute_python_code("print('test')")
 
-    assert result.timed_out is False
-    assert result.returncode == 0
+    assert process.killed is True
+    mock_cleanup.assert_called_once()
+
+
+def test_partial_source_write_terminates_process():
+    process = FakeProcess()
+
+    with (
+        mock_process(process),
+        patch.object(process.stdin, "write", return_value=1),
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+        pytest.raises(SandboxExecutionError, match="incomplete source-code write"),
+    ):
+        execute_python_code("print('test')")
+
+    assert process.killed is True
+    mock_cleanup.assert_called_once()
 
 
 def test_custom_resource_limits_are_passed_to_docker():
@@ -578,6 +634,49 @@ def test_timeout_attempts_cleanup_when_termination_fails():
             execute_python_code("while True: pass", timeout_seconds=1)
 
     mock_cleanup.assert_called_once()
+
+
+@pytest.mark.parametrize("failing_start", [1, 2])
+def test_reader_thread_start_failure_terminates_process(failing_start):
+    process = FakeProcess()
+    created_threads = []
+    start_count = 0
+
+    class StartFailThread:
+        def __init__(self, target, daemon):
+            self.target = target
+            self.daemon = daemon
+            self.started = False
+            created_threads.append(self)
+
+        def start(self):
+            nonlocal start_count
+            start_count += 1
+            if start_count == failing_start:
+                raise RuntimeError("Simulated thread startup failure")
+            self.started = True
+
+        def join(self, timeout=None):
+            pass
+
+    with (
+        mock_process(process),
+        patch(
+            "bio_toolkit.sandbox_executor.threading.Thread",
+            StartFailThread,
+        ),
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+        pytest.raises(
+            SandboxExecutionError,
+            match="Unable to start Docker output collection",
+        ),
+    ):
+        execute_python_code("print('test')")
+
+    assert process.killed is True
+    mock_cleanup.assert_called_once()
+    assert start_count == failing_start
+    assert all(not thread.started for thread in created_threads[failing_start - 1 :])
 
 
 def test_execution_rejects_incomplete_output_collection():
