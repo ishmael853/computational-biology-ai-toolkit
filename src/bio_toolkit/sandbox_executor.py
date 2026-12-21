@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import subprocess
 import threading
 import time
@@ -121,6 +122,12 @@ def _build_docker_command(
     resource_limits: SandboxResourceLimits,
 ) -> list[str]:
     """Build a Docker command using validated resource limits."""
+    if (
+        not isinstance(container_name, str)
+        or re.fullmatch(r"bio-ai-exec-[0-9a-f]{32}", container_name) is None
+    ):
+        raise ValueError("container_name must be a generated sandbox identifier")
+
     temporary_storage = (
         f"/tmp:rw,noexec,nosuid,nodev,"
         f"size={resource_limits.temporary_storage_megabytes}m"

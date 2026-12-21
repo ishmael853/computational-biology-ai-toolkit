@@ -11,6 +11,7 @@ from bio_toolkit.sandbox_executor import (
     DockerExecutionResult,
     SandboxExecutionError,
     _BoundedOutputCollector,
+    _build_docker_command,
     _cleanup_container,
     _terminate_process,
     execute_python_code,
@@ -704,3 +705,32 @@ def test_execution_rejects_incomplete_output_collection():
             match="Output collection did not finish",
         ):
             execute_python_code("print('test')")
+
+
+@pytest.mark.parametrize(
+    "container_name",
+    [
+        "",
+        "bio-ai-exec-test",
+        "bio-ai-exec-" + "A" * 32,
+        "bio-ai-exec-" + "g" * 32,
+        "--privileged",
+        "bio-ai-exec-" + "a" * 31,
+        "bio-ai-exec-" + "a" * 33,
+        None,
+    ],
+)
+def test_docker_command_rejects_invalid_container_names(container_name):
+    with pytest.raises(ValueError, match="generated sandbox identifier"):
+        _build_docker_command(container_name, SandboxResourceLimits())
+
+
+def test_docker_command_accepts_generated_container_name():
+    container_name = "bio-ai-exec-" + "a" * 32
+
+    command = _build_docker_command(
+        container_name,
+        SandboxResourceLimits(),
+    )
+
+    assert command[command.index("--name") + 1] == container_name
