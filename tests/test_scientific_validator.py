@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -77,10 +78,85 @@ def test_build_validation_program_contains_candidate_and_test_case(sample_case):
     assert "WORKER_SOURCE" in program
     assert "test_cases" in program
     assert "calculate_gc_content" in program
-    assert "subprocess.run" in program
+    assert "subprocess.Popen(" in program
     assert "[sys.executable, '-I', '-c', WORKER_SOURCE]" in program
     assert "shell=False" in program
-    assert "capture_output=True" in program
+    assert "WORKER_TIMEOUT = 2.0" in program
+    assert "MAX_OUTPUT = 64 * 1024" in program
+    assert "worker.wait(timeout=WORKER_TIMEOUT)" in program
+    assert "capture_output=True" not in program
+
+
+def test_generated_supervisor_terminates_infinite_candidate(sample_case):
+    import time
+
+    program = validator._build_validation_program(
+        "def calculate_gc_content(sequence):\n    while True:\n        pass",
+        [sample_case],
+    )
+
+    started = time.monotonic()
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", program],
+        capture_output=True,
+        text=True,
+        timeout=8,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    outcome = json.loads(result.stdout)["results"][0]["outcome"]
+    assert outcome["kind"] == "worker_error"
+    assert "time limit" in outcome["message"]
+    assert time.monotonic() - started < 8
+
+
+def test_generated_supervisor_rejects_excessive_output(sample_case):
+    program = validator._build_validation_program(
+        "import os\n"
+        "def calculate_gc_content(sequence):\n"
+        "    os.write(1, b'x' * (1024 * 1024))\n"
+        "    return 50.0",
+        [sample_case],
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", program],
+        capture_output=True,
+        text=True,
+        timeout=8,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    outcome = json.loads(result.stdout)["results"][0]["outcome"]
+    assert outcome["kind"] == "worker_error"
+    assert "output exceeded" in outcome["message"]
+
+
+def test_worker_caps_candidate_print_output():
+    payload = {
+        "source": (
+            "def calculate_gc_content(sequence):\n"
+            "    print('X' * 1000000)\n"
+            "    print('Y' * 1000000, file=__import__('sys').stderr)\n"
+            "    return 50.0"
+        ),
+        "sequence": "ATGC",
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", validator._WORKER_SOURCE],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["kind"] == "return"
+    assert result.stderr == ""
 
 
 def test_evaluate_outcome_accepts_correct_numeric_result(sample_case):

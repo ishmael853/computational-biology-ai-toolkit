@@ -64,8 +64,16 @@ import contextlib
 import json
 import math
 import sys
-import traceback
 import io
+
+MAX_CANDIDATE_LOG_BYTES = 4096
+
+class CappedStringIO(io.StringIO):
+    def write(self, value):
+        remaining = MAX_CANDIDATE_LOG_BYTES - self.tell()
+        if remaining <= 0:
+            return len(value)
+        return super().write(value[:remaining])
 
 payload = json.load(sys.stdin)
 namespace = {"__name__": "__candidate__"}
@@ -73,8 +81,8 @@ namespace = {"__name__": "__candidate__"}
 outcome = {}
 
 try:
-    with contextlib.redirect_stdout(io.StringIO()):
-        with contextlib.redirect_stderr(io.StringIO()):
+    with contextlib.redirect_stdout(CappedStringIO()):
+        with contextlib.redirect_stderr(CappedStringIO()):
             exec(
                 compile(payload["source"], "<candidate>", "exec"),
                 namespace,
@@ -145,9 +153,29 @@ def _build_validation_program(
         "import json\n"
         "import subprocess\n"
         "import sys\n"
+        "import threading\n"
         "\n"
         f"PAYLOAD = json.loads({payload!r})\n"
         f"WORKER_SOURCE = {_WORKER_SOURCE!r}\n"
+        "WORKER_TIMEOUT = 2.0\n"
+        "MAX_OUTPUT = 64 * 1024\n"
+        "MAX_ERROR = 1000\n"
+        "\n"
+        "def drain(stream, buffer, state):\n"
+        "    try:\n"
+        "        while True:\n"
+        "            chunk = stream.read(8192)\n"
+        "            if not chunk:\n"
+        "                break\n"
+        "            remaining = MAX_OUTPUT - len(buffer)\n"
+        "            if remaining > 0:\n"
+        "                buffer.extend(chunk[:remaining])\n"
+        "            if len(chunk) > remaining:\n"
+        "                state['truncated'] = True\n"
+        "    except (OSError, ValueError):\n"
+        "        state['error'] = True\n"
+        "    finally:\n"
+        "        stream.close()\n"
         "\n"
         "results = []\n"
         "\n"
@@ -155,37 +183,69 @@ def _build_validation_program(
         "    worker_input = json.dumps({\n"
         "        'source': PAYLOAD['source'],\n"
         "        'sequence': case['sequence'],\n"
-        "    })\n"
+        "    }).encode('utf-8')\n"
+        "    worker = None\n"
+        "    outcome = None\n"
+        "    stdout_buffer = bytearray()\n"
+        "    stderr_buffer = bytearray()\n"
+        "    stdout_state = {}\n"
+        "    stderr_state = {}\n"
         "\n"
         "    try:\n"
-        "        worker = subprocess.run(\n"
+        "        worker = subprocess.Popen(\n"
         "            [sys.executable, '-I', '-c', WORKER_SOURCE],\n"
-        "            input=worker_input,\n"
-        "            capture_output=True,\n"
-        "            text=True,\n"
-        "            check=False,\n"
+        "            stdin=subprocess.PIPE,\n"
+        "            stdout=subprocess.PIPE,\n"
+        "            stderr=subprocess.PIPE,\n"
         "            shell=False,\n"
         "        )\n"
-        "\n"
-        "        if worker.returncode != 0:\n"
+        "        stdout_thread = threading.Thread(\n"
+        "            target=drain, args=(worker.stdout, stdout_buffer, stdout_state),\n"
+        "            daemon=True,\n"
+        "        )\n"
+        "        stderr_thread = threading.Thread(\n"
+        "            target=drain, args=(worker.stderr, stderr_buffer, stderr_state),\n"
+        "            daemon=True,\n"
+        "        )\n"
+        "        stdout_thread.start()\n"
+        "        stderr_thread.start()\n"
+        "        worker.stdin.write(worker_input)\n"
+        "        worker.stdin.close()\n"
+        "        try:\n"
+        "            worker.wait(timeout=WORKER_TIMEOUT)\n"
+        "        except subprocess.TimeoutExpired:\n"
+        "            worker.kill()\n"
+        "            worker.wait()\n"
         "            outcome = {\n"
         "                'kind': 'worker_error',\n"
-        "                'message': worker.stderr[-1000:],\n"
+        "                'message': 'Candidate exceeded the worker time limit.',\n"
         "            }\n"
-        "        else:\n"
+        "        stdout_thread.join(timeout=1)\n"
+        "        stderr_thread.join(timeout=1)\n"
+        "        if outcome is None and (stdout_thread.is_alive() or stderr_thread.is_alive()):\n"  # noqa: E501
+        "            outcome = {'kind': 'worker_error', 'message': 'Worker output stream did not close.'}\n"  # noqa: E501
+        "        if outcome is None and (stdout_state.get('truncated') or stderr_state.get('truncated')):\n"  # noqa: E501
+        "            outcome = {'kind': 'worker_error', 'message': 'Worker output exceeded the configured limit.'}\n"  # noqa: E501
+        "        if outcome is None and (stdout_state.get('error') or stderr_state.get('error')):\n"  # noqa: E501
+        "            outcome = {'kind': 'worker_error', 'message': 'Could not read worker output.'}\n"  # noqa: E501
+        "        if outcome is None and worker.returncode != 0:\n"
+        "            outcome = {\n"
+        "                'kind': 'worker_error',\n"
+        "                'message': stderr_buffer.decode('utf-8', errors='replace')[-MAX_ERROR:],\n"  # noqa: E501
+        "            }\n"
+        "        if outcome is None:\n"
         "            try:\n"
-        "                outcome = json.loads(worker.stdout)\n"
-        "            except json.JSONDecodeError:\n"
-        "                outcome = {\n"
-        "                    'kind': 'worker_error',\n"
-        "                    'message': 'Worker returned malformed output.',\n"
-        "                }\n"
-        "\n"
-        "    except OSError as exc:\n"
-        "        outcome = {\n"
-        "            'kind': 'worker_error',\n"
-        "            'message': str(exc)[:1000],\n"
-        "        }\n"
+        "                outcome = json.loads(stdout_buffer.decode('utf-8'))\n"
+        "            except (UnicodeDecodeError, json.JSONDecodeError):\n"
+        "                outcome = {'kind': 'worker_error', 'message': 'Worker returned malformed output.'}\n"  # noqa: E501
+        "    except (OSError, BrokenPipeError) as exc:\n"
+        "        outcome = {'kind': 'worker_error', 'message': str(exc)[:MAX_ERROR]}\n"
+        "    finally:\n"
+        "        if worker is not None and worker.poll() is None:\n"
+        "            worker.kill()\n"
+        "            worker.wait()\n"
+        "        if worker is not None and worker.stdin is not None and not worker.stdin.closed:\n"  # noqa: E501
+        "            worker.stdin.close()\n"
         "\n"
         "    results.append({\n"
         "        'test_id': case['id'],\n"
