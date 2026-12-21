@@ -78,6 +78,24 @@ class _BoundedOutputCollector:
             return self.truncated
 
 
+def _terminate_process(process: subprocess.Popen) -> None:
+    """Kill and reap a subprocess within a bounded period."""
+    try:
+        process.kill()
+    except OSError:
+        # The process may already have exited; still attempt to reap it.
+        pass
+
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired as exc:
+        raise SandboxExecutionError(
+            "Docker process did not terminate after being killed."
+        ) from exc
+    except OSError as exc:
+        raise SandboxExecutionError(f"Unable to reap Docker process: {exc}") from exc
+
+
 def _cleanup_container(container_name: str) -> None:
     """Force-remove a named execution container."""
     try:
@@ -230,17 +248,30 @@ def execute_python_code(
         except OSError:
             pass
 
+    termination_error: SandboxExecutionError | None = None
+
     try:
         process.wait(timeout=timeout_seconds)
         timed_out = False
     except subprocess.TimeoutExpired:
         timed_out = True
-        process.kill()
-        process.wait()
-        _cleanup_container(container_name)
+        try:
+            _terminate_process(process)
+        except SandboxExecutionError as exc:
+            termination_error = exc
+        finally:
+            _cleanup_container(container_name)
 
     stdout_thread.join(timeout=5)
     stderr_thread.join(timeout=5)
+
+    if termination_error is not None:
+        raise termination_error
+
+    if stdout_thread.is_alive() or stderr_thread.is_alive():
+        raise SandboxExecutionError(
+            "Output collection did not finish within the allowed time."
+        )
 
     duration = time.monotonic() - started_at
 

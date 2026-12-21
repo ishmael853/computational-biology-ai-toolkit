@@ -12,6 +12,7 @@ from bio_toolkit.sandbox_executor import (
     SandboxExecutionError,
     _BoundedOutputCollector,
     _cleanup_container,
+    _terminate_process,
     execute_python_code,
 )
 
@@ -521,3 +522,86 @@ def test_custom_resource_limits_preserve_security_options():
     assert command[command.index("--security-opt") + 1] == "no-new-privileges"
     assert command[command.index("--user") + 1] == "10001:10001"
     assert not any(argument in command for argument in ["--mount", "-v", "--volume"])
+
+
+def test_terminate_process_kills_and_reaps():
+    process = FakeProcess()
+
+    _terminate_process(process)
+
+    assert process.killed is True
+    assert process.wait_calls == 1
+
+
+def test_terminate_process_reaps_after_kill_os_error():
+    process = FakeProcess()
+
+    with patch.object(
+        process,
+        "kill",
+        side_effect=OSError("Process already exited"),
+    ):
+        _terminate_process(process)
+
+    assert process.wait_calls == 1
+
+
+def test_terminate_process_reports_reaping_timeout():
+    process = FakeProcess()
+
+    with (
+        patch.object(
+            process,
+            "wait",
+            side_effect=subprocess.TimeoutExpired("docker", 5),
+        ),
+        patch.object(process, "kill") as mock_kill,
+    ):
+        with pytest.raises(SandboxExecutionError, match="did not terminate"):
+            _terminate_process(process)
+
+    mock_kill.assert_called_once_with()
+
+
+def test_timeout_attempts_cleanup_when_termination_fails():
+    process = FakeProcess(timeout=True)
+
+    with (
+        mock_process(process),
+        patch(
+            "bio_toolkit.sandbox_executor._terminate_process",
+            side_effect=SandboxExecutionError("Termination failed"),
+        ),
+        patch("bio_toolkit.sandbox_executor._cleanup_container") as mock_cleanup,
+    ):
+        with pytest.raises(SandboxExecutionError, match="Termination failed"):
+            execute_python_code("while True: pass", timeout_seconds=1)
+
+    mock_cleanup.assert_called_once()
+
+
+def test_execution_rejects_incomplete_output_collection():
+    process = FakeProcess()
+
+    class StuckThread:
+        def __init__(self, target, daemon):
+            self.target = target
+
+        def start(self):
+            pass
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return True
+
+    with (
+        mock_process(process),
+        patch("bio_toolkit.sandbox_executor.threading.Thread", StuckThread),
+    ):
+        with pytest.raises(
+            SandboxExecutionError,
+            match="Output collection did not finish",
+        ):
+            execute_python_code("print('test')")
