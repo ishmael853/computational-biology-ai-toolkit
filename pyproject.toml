@@ -32,6 +32,12 @@ dev = [
     "pip-audit==2.10.1",
 ]
 
+persistence = [
+    "sqlalchemy>=2.0,<3.0",
+    "alembic>=1.13,<2.0",
+    "psycopg[binary]>=3.2,<4.0",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["bio_toolkit*"]

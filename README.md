@@ -229,6 +229,20 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
+### Optional persistence support
+
+Install development and persistence dependencies with:
+
+```powershell
+pip install -e ".[dev,persistence]"
+```
+
+For deployments requiring only persistence:
+
+```powershell
+pip install -e ".[persistence]"
+```
+
 ---
 
 ## Environment Configuration

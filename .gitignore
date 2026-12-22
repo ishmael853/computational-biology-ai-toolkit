@@ -36,3 +36,8 @@ outputs/examples/
 
 # Generated benchmark reports
 reports/
+# Local persistence databases
+*.db
+*.sqlite3
+*.db-shm
+*.db-wal
