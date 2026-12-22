@@ -171,6 +171,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print results as JSON.",
     )
 
+    compare_parser = subparsers.add_parser(
+        "compare",
+        help="Compare persisted experiment runs and generate a report.",
+        description=(
+            "Compare completed runs belonging to a persisted experiment "
+            "and optionally save a versioned JSON report."
+        ),
+    )
+    compare_parser.add_argument(
+        "--experiment-id",
+        type=UUID,
+        required=True,
+        help="UUID of the experiment to compare.",
+    )
+    compare_parser.add_argument(
+        "--output",
+        dest="comparison_output",
+        type=Path,
+        default=None,
+        help="Optional path for saving the versioned JSON comparison report.",
+    )
+    compare_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Print the complete comparison report as JSON.",
+    )
+
     return parser
 
 
@@ -345,6 +373,88 @@ def _run_experiment_runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_experiment_comparison(args: argparse.Namespace) -> int:
+    """Compare persisted experiment runs and optionally export a report."""
+
+    try:
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from bio_toolkit.experiment_comparison import (
+            compare_persisted_experiment_runs,
+        )
+        from bio_toolkit.experiment_comparison_reporting import (
+            create_experiment_comparison_report,
+            save_experiment_comparison_report,
+        )
+        from bio_toolkit.persistence.config import load_database_settings
+        from bio_toolkit.persistence.database import (
+            create_database_engine,
+            create_session_factory,
+        )
+    except ImportError as exc:
+        raise ValueError(
+            "Experiment comparison requires the optional persistence dependencies. "
+            "Install them with: pip install -e .[persistence]"
+        ) from exc
+
+    engine = None
+    try:
+        database_settings = load_database_settings()
+        engine = create_database_engine(database_settings)
+        session_factory = create_session_factory(engine)
+
+        with session_factory() as session:
+            comparison_result = compare_persisted_experiment_runs(
+                session,
+                args.experiment_id,
+            )
+
+        report = create_experiment_comparison_report(comparison_result)
+
+    except SQLAlchemyError as exc:
+        raise ValueError(
+            "Could not compare persisted experiment runs. Check DATABASE_URL "
+            "and ensure database migrations have been applied."
+        ) from exc
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+    saved_path = None
+    if args.comparison_output is not None:
+        saved_path = save_experiment_comparison_report(
+            report,
+            args.comparison_output,
+        )
+
+    if args.json_output:
+        print(json.dumps(report, indent=4, ensure_ascii=False, allow_nan=False))
+        return 0
+
+    if saved_path is not None:
+        print(f"Comparison report saved to: {saved_path}")
+
+    comparison = report["comparison"]
+    persistence = report["persistence"]
+
+    print("Persisted experiment comparison")
+    print("--------------------------------")
+    print(f"Experiment:       {report['experiment']['name']}")
+    print(f"Experiment ID:    {report['experiment']['id']}")
+    print(f"Completed runs:   {persistence['completed_runs']}")
+    print(f"Excluded runs:    {persistence['excluded_runs']}")
+    print(f"Dataset:          {comparison['dataset']['name']}")
+    print(f"Model results:    {comparison['model_count']}")
+    print()
+
+    for index, model in enumerate(comparison["model_comparison"], start=1):
+        print(f"{index}. {model['provider']} / {model['model_name']}")
+        print(f"   Accuracy: {model['accuracy_percentage']}%")
+        print(f"   Run ID:   {model['persistence_run_id']}")
+
+    return 0
+
+
 def _run_health_check(args: argparse.Namespace) -> int:
     """Check provider readiness and print a structured JSON result."""
 
@@ -427,6 +537,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "runs":
             return _run_experiment_runs(args)
+
+        if args.command == "compare":
+            return _run_experiment_comparison(args)
 
         provider = create_provider(args.provider)
 

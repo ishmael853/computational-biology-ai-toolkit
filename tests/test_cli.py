@@ -107,6 +107,39 @@ def test_build_parser_accepts_repeatability_arguments() -> None:
     assert args.repeatability_output == Path("reports/repeatability.json")
 
 
+def test_build_parser_accepts_compare_arguments() -> None:
+    experiment_id = "12345678-1234-5678-1234-567812345678"
+    args = cli.build_parser().parse_args(
+        [
+            "compare",
+            "--experiment-id",
+            experiment_id,
+            "--output",
+            "reports/comparison.json",
+            "--json",
+        ]
+    )
+
+    assert args.command == "compare"
+    assert str(args.experiment_id) == experiment_id
+    assert args.comparison_output == Path("reports/comparison.json")
+    assert args.json_output is True
+
+
+def test_build_parser_requires_compare_experiment_id() -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        cli.build_parser().parse_args(["compare"])
+
+    assert exc_info.value.code == 2
+
+
+def test_build_parser_rejects_invalid_compare_experiment_id() -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        cli.build_parser().parse_args(["compare", "--experiment-id", "not-a-uuid"])
+
+    assert exc_info.value.code == 2
+
+
 def test_main_runs_benchmark_successfully(
     monkeypatch: pytest.MonkeyPatch,
     sample_report: dict,
@@ -686,3 +719,146 @@ def test_experiments_handles_missing_database_schema(
     monkeypatch.setenv("DATABASE_URL", database_url)
 
     assert cli.main(["experiments"]) == 1
+
+
+@pytest.fixture
+def comparison_history_records(history_database: str) -> str:
+    from test_ai_benchmark_repeatability import build_report
+
+    from bio_toolkit.persistence.config import load_database_settings
+    from bio_toolkit.persistence.database import (
+        create_database_engine,
+        create_session_factory,
+    )
+    from bio_toolkit.persistence.repository import ExperimentRepository
+
+    engine = create_database_engine(load_database_settings())
+    try:
+        session_factory = create_session_factory(engine)
+        with session_factory() as session:
+            repository = ExperimentRepository(session)
+            experiment = repository.create_experiment(
+                name="CLI comparison test",
+                description="Persisted comparison CLI integration",
+            )
+
+            for run_number in range(2):
+                report = build_report(run_number=run_number)
+                metadata = report["evaluation_metadata"]
+                run = repository.create_run(
+                    experiment.id,
+                    provider=metadata["provider"],
+                    model_name=metadata["model_name"],
+                    model_version=metadata.get("model_version"),
+                    dataset_name=metadata["dataset_name"],
+                    dataset_version=metadata["dataset_version"],
+                    prompt_version=metadata["prompt_version"],
+                    configuration_snapshot={"seed": run_number},
+                )
+                repository.transition_run(run.id, "running")
+                repository.transition_run(run.id, "completed", report=report)
+
+            session.commit()
+            return str(experiment.id)
+    finally:
+        engine.dispose()
+
+
+def test_compare_cli_json_output_and_report_file(
+    history_database: str,
+    comparison_history_records: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    output_path = tmp_path / "reports" / "comparison.json"
+
+    result = cli.main(
+        [
+            "compare",
+            "--experiment-id",
+            comparison_history_records,
+            "--output",
+            str(output_path),
+            "--json",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    saved_report = json.loads(output_path.read_text(encoding="utf-8"))
+
+    assert result == 0
+    assert report == saved_report
+    assert report["schema_version"] == "1.0"
+    assert report["report_type"] == "persisted_experiment_comparison"
+    assert report["experiment"]["id"] == comparison_history_records
+    assert report["persistence"]["completed_runs"] == 2
+    assert report["comparison"]["model_count"] == 2
+
+
+def test_compare_cli_human_readable_output(
+    history_database: str,
+    comparison_history_records: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+
+    result = cli.main(["compare", "--experiment-id", comparison_history_records])
+
+    output = capsys.readouterr().out
+
+    assert result == 0
+    assert "Persisted experiment comparison" in output
+    assert "CLI comparison test" in output
+    assert "Completed runs:   2" in output
+    assert "Model results:    2" in output
+
+
+def test_compare_cli_does_not_initialize_ai_provider(
+    history_database: str,
+    comparison_history_records: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+
+    def unexpected_call(*args: object, **kwargs: object) -> None:
+        pytest.fail("Compare must not initialize an AI provider or run a benchmark.")
+
+    monkeypatch.setattr(cli, "create_provider", unexpected_call)
+    monkeypatch.setattr(cli, "run_ai_benchmark", unexpected_call)
+
+    assert cli.main(["compare", "--experiment-id", comparison_history_records]) == 0
+
+
+def test_compare_cli_missing_experiment_returns_error(
+    history_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    missing_id = "12345678-1234-5678-1234-567812345678"
+
+    with caplog.at_level("ERROR"):
+        result = cli.main(["compare", "--experiment-id", missing_id])
+
+    assert result == 1
+    assert "Experiment does not exist" in caplog.text
+
+
+def test_compare_cli_requires_two_completed_runs(
+    history_database: str,
+    history_records: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    experiment_id, _ = history_records
+
+    with caplog.at_level("ERROR"):
+        result = cli.main(["compare", "--experiment-id", experiment_id])
+
+    assert result == 1
+    assert "At least two completed runs" in caplog.text
