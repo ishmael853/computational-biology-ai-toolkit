@@ -169,3 +169,17 @@ def test_completed_report_is_immutable_through_direct_orm_access(session_factory
             session.flush()
 
         session.rollback()
+
+
+def test_lists_all_runs_when_limit_is_none(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Unbounded history")
+
+        for _ in range(5):
+            repository.create_run(experiment.id, "ollama", "model-a")
+
+        session.commit()
+
+        assert len(repository.list_runs(experiment.id, limit=2)) == 2
+        assert len(repository.list_runs(experiment.id, limit=None)) == 5

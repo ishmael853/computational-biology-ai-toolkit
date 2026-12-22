@@ -83,7 +83,7 @@ class ExperimentRepository:
     def list_runs(
         self,
         experiment_id: UUID,
-        limit: int = 50,
+        limit: int | None = 50,
         offset: int = 0,
     ) -> list[ExperimentRun]:
         statement = (
@@ -91,8 +91,10 @@ class ExperimentRepository:
             .where(ExperimentRun.experiment_id == experiment_id)
             .order_by(ExperimentRun.started_at.desc())
             .offset(offset)
-            .limit(limit)
         )
+        if limit is not None:
+            statement = statement.limit(limit)
+
         return list(self.session.scalars(statement).all())
 
     def transition_run(
