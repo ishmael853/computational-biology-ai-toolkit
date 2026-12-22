@@ -478,3 +478,211 @@ def test_main_health_does_not_create_provider_or_run_benchmark(
     monkeypatch.setattr(cli, "run_ai_benchmark", unexpected_call)
 
     assert cli.main(["health"]) == 0
+
+
+@pytest.fixture
+def history_database(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> str:
+    from bio_toolkit.persistence.config import load_database_settings
+    from bio_toolkit.persistence.database import create_database_engine
+    from bio_toolkit.persistence.models import Base
+
+    database_path = tmp_path / "history.db"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    engine = create_database_engine(
+        load_database_settings(
+            {
+                "APP_ENV": "testing",
+                "DATABASE_URL": database_url,
+            }
+        )
+    )
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+
+    return database_url
+
+
+@pytest.fixture
+def history_records(history_database: str) -> tuple[str, str]:
+    from bio_toolkit.persistence.config import load_database_settings
+    from bio_toolkit.persistence.database import (
+        create_database_engine,
+        create_session_factory,
+    )
+    from bio_toolkit.persistence.repository import ExperimentRepository
+
+    engine = create_database_engine(load_database_settings())
+    try:
+        session_factory = create_session_factory(engine)
+        with session_factory() as session:
+            repository = ExperimentRepository(session)
+            experiment = repository.create_experiment(
+                name="DNA benchmark",
+                description="History retrieval test",
+                configuration={"dataset": "dna-v1"},
+            )
+            run = repository.create_run(
+                experiment_id=experiment.id,
+                provider="Ollama",
+                model_name="qwen2.5:1.5b",
+                dataset_name="dna-validation",
+                dataset_version="1.0",
+                prompt_version="gc-content-v2",
+            )
+            session.commit()
+            return str(experiment.id), str(run.id)
+    finally:
+        engine.dispose()
+
+
+def test_experiments_json_output(
+    history_database: str,
+    history_records: tuple[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    experiment_id, _ = history_records
+
+    assert cli.main(["experiments", "--json"]) == 0
+
+    records = json.loads(capsys.readouterr().out)
+    assert len(records) == 1
+    assert records[0]["id"] == experiment_id
+    assert records[0]["name"] == "DNA benchmark"
+
+
+def test_experiments_human_readable_output(
+    history_database: str,
+    history_records: tuple[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["experiments"]) == 0
+
+    output = capsys.readouterr().out
+    assert "Experiment history" in output
+    assert "DNA benchmark" in output
+    assert history_records[0] in output
+
+
+def test_runs_json_output(
+    history_database: str,
+    history_records: tuple[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    experiment_id, run_id = history_records
+
+    assert cli.main(["runs", "--experiment-id", experiment_id, "--json"]) == 0
+
+    records = json.loads(capsys.readouterr().out)
+    assert len(records) == 1
+    assert records[0]["id"] == run_id
+    assert records[0]["experiment_id"] == experiment_id
+    assert records[0]["provider"] == "Ollama"
+    assert records[0]["model_name"] == "qwen2.5:1.5b"
+    assert records[0]["dataset_name"] == "dna-validation"
+
+
+def test_runs_missing_experiment_returns_error(
+    history_database: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    missing_id = "12345678-1234-5678-1234-567812345678"
+
+    assert cli.main(["runs", "--experiment-id", missing_id]) == 1
+    assert missing_id in capsys.readouterr().out
+
+
+def test_experiments_pagination(
+    history_database: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from datetime import UTC, datetime
+
+    from bio_toolkit.persistence.config import load_database_settings
+    from bio_toolkit.persistence.database import (
+        create_database_engine,
+        create_session_factory,
+    )
+    from bio_toolkit.persistence.repository import ExperimentRepository
+
+    engine = create_database_engine(load_database_settings())
+    try:
+        with create_session_factory(engine)() as session:
+            repository = ExperimentRepository(session)
+            first = repository.create_experiment("First experiment")
+            second = repository.create_experiment("Second experiment")
+            first.created_at = datetime(2026, 1, 1, tzinfo=UTC)
+            second.created_at = datetime(2026, 1, 2, tzinfo=UTC)
+            session.commit()
+            first_id = str(first.id)
+
+        assert cli.main(["experiments", "--limit", "1", "--offset", "1", "--json"]) == 0
+
+        records = json.loads(capsys.readouterr().out)
+        assert len(records) == 1
+        assert records[0]["id"] == first_id
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["experiments", "--limit", "0"],
+        ["experiments", "--limit", "-1"],
+        ["experiments", "--offset", "-1"],
+        ["runs", "--experiment-id", "not-a-uuid"],
+        ["runs"],
+    ],
+)
+def test_history_commands_reject_invalid_arguments(
+    arguments: list[str],
+) -> None:
+    with pytest.raises(SystemExit) as error:
+        cli.build_parser().parse_args(arguments)
+
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("command", "expected_exit_code"),
+    [
+        (["experiments"], 0),
+        (
+            ["runs", "--experiment-id", "12345678-1234-5678-1234-567812345678"],
+            1,
+        ),
+    ],
+)
+def test_history_commands_do_not_initialize_ai_provider(
+    command: list[str],
+    expected_exit_code: int,
+    history_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_call(*args: object, **kwargs: object) -> None:
+        pytest.fail("History commands must not initialize or execute AI benchmarks.")
+
+    monkeypatch.setattr(cli, "create_provider", unexpected_call)
+    monkeypatch.setattr(cli, "run_ai_benchmark", unexpected_call)
+
+    assert cli.main(command) == expected_exit_code
+
+
+def test_experiments_handles_missing_database_schema(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_url = f"sqlite:///{(tmp_path / 'missing-schema.db').as_posix()}"
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    assert cli.main(["experiments"]) == 1

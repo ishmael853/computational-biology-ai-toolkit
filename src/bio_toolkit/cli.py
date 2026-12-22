@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from bio_toolkit.ai_benchmark_repeatability import (
     analyze_ai_benchmark_repeatability,
@@ -116,7 +117,232 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path for saving the JSON repeatability report.",
     )
 
+    experiments_parser = subparsers.add_parser(
+        "experiments",
+        help="List persisted experiments.",
+        description="Retrieve experiment history from the configured database.",
+    )
+    experiments_parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        default=50,
+        help="Maximum number of experiments to return (default: 50).",
+    )
+    experiments_parser.add_argument(
+        "--offset",
+        type=_non_negative_int,
+        default=0,
+        help="Number of experiments to skip (default: 0).",
+    )
+    experiments_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Print results as JSON.",
+    )
+
+    runs_parser = subparsers.add_parser(
+        "runs",
+        help="List runs belonging to an experiment.",
+        description="Retrieve persisted runs for a specified experiment.",
+    )
+    runs_parser.add_argument(
+        "--experiment-id",
+        type=UUID,
+        required=True,
+        help="UUID of the experiment whose runs should be listed.",
+    )
+    runs_parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        default=50,
+        help="Maximum number of runs to return (default: 50).",
+    )
+    runs_parser.add_argument(
+        "--offset",
+        type=_non_negative_int,
+        default=0,
+        help="Number of runs to skip (default: 0).",
+    )
+    runs_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Print results as JSON.",
+    )
+
     return parser
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def _non_negative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return parsed
+
+
+def _read_history_records(
+    *,
+    limit: int,
+    offset: int,
+    experiment_id: UUID | None = None,
+) -> tuple[bool, list[dict[str, Any]]]:
+    """Read experiment history without creating or modifying the schema."""
+
+    try:
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from bio_toolkit.persistence.config import load_database_settings
+        from bio_toolkit.persistence.database import (
+            create_database_engine,
+            create_session_factory,
+        )
+        from bio_toolkit.persistence.repository import ExperimentRepository
+    except ImportError as exc:
+        raise ValueError(
+            "Experiment history requires the optional persistence dependencies. "
+            "Install them with: pip install -e .[persistence]"
+        ) from exc
+
+    engine = None
+    try:
+        database_settings = load_database_settings()
+        engine = create_database_engine(database_settings)
+        session_factory = create_session_factory(engine)
+
+        with session_factory() as session:
+            repository = ExperimentRepository(session)
+
+            if experiment_id is None:
+                experiment_records = repository.list_experiments(
+                    limit=limit,
+                    offset=offset,
+                )
+                return True, [
+                    {
+                        "id": str(item.id),
+                        "name": item.name,
+                        "description": item.description,
+                        "created_at": item.created_at.isoformat(),
+                        "updated_at": item.updated_at.isoformat(),
+                    }
+                    for item in experiment_records
+                ]
+
+            experiment = repository.get_experiment(experiment_id)
+            if experiment is None:
+                return False, []
+
+            run_records = repository.list_runs(
+                experiment_id=experiment_id,
+                limit=limit,
+                offset=offset,
+            )
+            return True, [
+                {
+                    "id": str(item.id),
+                    "experiment_id": str(item.experiment_id),
+                    "status": item.status,
+                    "provider": item.provider,
+                    "model_name": item.model_name,
+                    "model_version": item.model_version,
+                    "dataset_name": item.dataset_name,
+                    "dataset_version": item.dataset_version,
+                    "prompt_version": item.prompt_version,
+                    "report_schema_version": item.report_schema_version,
+                    "started_at": item.started_at.isoformat(),
+                    "completed_at": (
+                        item.completed_at.isoformat()
+                        if item.completed_at is not None
+                        else None
+                    ),
+                    "duration_seconds": item.duration_seconds,
+                    "created_at": item.created_at.isoformat(),
+                }
+                for item in run_records
+            ]
+
+    except SQLAlchemyError as exc:
+        raise ValueError(
+            "Could not read experiment history. Check DATABASE_URL and ensure "
+            "database migrations have been applied."
+        ) from exc
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+def _run_experiments(args: argparse.Namespace) -> int:
+    """List persisted experiments."""
+
+    _, experiments = _read_history_records(
+        limit=args.limit,
+        offset=args.offset,
+    )
+
+    if args.json_output:
+        print(json.dumps(experiments, indent=4, ensure_ascii=False))
+        return 0
+
+    if not experiments:
+        print("No experiments found.")
+        return 0
+
+    print("Experiment history")
+    print("------------------")
+    for item in experiments:
+        print(f"ID:          {item['id']}")
+        print(f"Name:        {item['name']}")
+        print(f"Description: {item['description'] or '-'}")
+        print(f"Created:     {item['created_at']}")
+        print(f"Updated:     {item['updated_at']}")
+        print()
+
+    return 0
+
+
+def _run_experiment_runs(args: argparse.Namespace) -> int:
+    """List runs belonging to a persisted experiment."""
+
+    found, runs = _read_history_records(
+        experiment_id=args.experiment_id,
+        limit=args.limit,
+        offset=args.offset,
+    )
+
+    if not found:
+        print(f"Experiment not found: {args.experiment_id}")
+        return 1
+
+    if args.json_output:
+        print(json.dumps(runs, indent=4, ensure_ascii=False))
+        return 0
+
+    if not runs:
+        print("No runs found for this experiment.")
+        return 0
+
+    print(f"Experiment runs: {args.experiment_id}")
+    print("----------------------------------------")
+    for item in runs:
+        print(f"Run ID:    {item['id']}")
+        print(f"Status:    {item['status']}")
+        print(f"Provider:  {item['provider']}")
+        print(f"Model:     {item['model_name']}")
+        print(f"Dataset:   {item['dataset_name'] or '-'}")
+        print(f"Started:   {item['started_at']}")
+        print(f"Completed: {item['completed_at'] or '-'}")
+        print(f"Duration:  {item['duration_seconds']}")
+        print()
+
+    return 0
 
 
 def _run_health_check(args: argparse.Namespace) -> int:
@@ -195,6 +421,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "repeatability":
             return _run_repeatability_analysis(args)
+
+        if args.command == "experiments":
+            return _run_experiments(args)
+
+        if args.command == "runs":
+            return _run_experiment_runs(args)
 
         provider = create_provider(args.provider)
 
