@@ -45,9 +45,6 @@ jobs:
       - name: Install package and development dependencies
         run: python -m pip install -e ".[dev,persistence]"
 
-      - name: Audit dependencies for known vulnerabilities
-        run: python -m pip_audit --skip-editable
-
       - name: Check code formatting
         run: ruff format --check src tests *.py
 
@@ -162,3 +159,6 @@ jobs:
 
           print("All scientific datasets and checksums verified in wheel.")
           PY
+
+      - name: Audit dependencies for known vulnerabilities
+        run: python -m pip_audit --skip-editable
