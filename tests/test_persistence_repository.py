@@ -306,3 +306,79 @@ def test_recovers_interrupted_run_after_session_restart(session_factory):
         assert stored_run.status == "failed"
         assert stored_run.execution_metadata["recovery_reason"] == "stale_run_recovery"
         assert stored_run.completed_at is not None
+
+
+def test_experiment_access_is_scoped_to_owner(session_factory):
+    from bio_toolkit.api.users import create_user
+
+    with session_factory() as session:
+        first_user = create_user(
+            session, "owner1@example.com", "StrongPassword123!", role="researcher"
+        )
+        second_user = create_user(
+            session, "owner2@example.com", "StrongPassword123!", role="researcher"
+        )
+        repository = ExperimentRepository(session)
+
+        first_experiment = repository.create_experiment(
+            "First user's experiment", owner_id=first_user.id
+        )
+        second_experiment = repository.create_experiment(
+            "Second user's experiment", owner_id=second_user.id
+        )
+        legacy_experiment = repository.create_experiment("Legacy CLI experiment")
+        session.commit()
+
+        assert (
+            repository.get_accessible_experiment(first_experiment.id, first_user.id)
+            is not None
+        )
+        assert (
+            repository.get_accessible_experiment(second_experiment.id, first_user.id)
+            is None
+        )
+        assert (
+            repository.get_accessible_experiment(legacy_experiment.id, first_user.id)
+            is None
+        )
+
+        owned = repository.list_experiments_for_owner(first_user.id)
+        assert [experiment.id for experiment in owned] == [first_experiment.id]
+
+
+def test_administrator_can_access_owned_and_legacy_experiments(session_factory):
+    from bio_toolkit.api.users import create_user
+
+    with session_factory() as session:
+        researcher = create_user(
+            session, "researcher@example.com", "StrongPassword123!", role="researcher"
+        )
+        administrator = create_user(
+            session, "admin@example.com", "StrongPassword123!", role="admin"
+        )
+        repository = ExperimentRepository(session)
+
+        owned_experiment = repository.create_experiment(
+            "Research experiment", owner_id=researcher.id
+        )
+        legacy_experiment = repository.create_experiment("Legacy experiment")
+        session.commit()
+
+        assert (
+            repository.get_accessible_experiment(
+                owned_experiment.id, administrator.id, is_admin=True
+            )
+            is not None
+        )
+        assert (
+            repository.get_accessible_experiment(
+                legacy_experiment.id, administrator.id, is_admin=True
+            )
+            is not None
+        )
+
+        all_experiments = repository.list_all_experiments()
+        assert {experiment.id for experiment in all_experiments} == {
+            owned_experiment.id,
+            legacy_experiment.id,
+        }

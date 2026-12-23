@@ -19,11 +19,13 @@ class ExperimentRepository:
         name: str,
         description: str | None = None,
         configuration: dict[str, Any] | None = None,
+        owner_id: UUID | None = None,
     ) -> Experiment:
         experiment = Experiment(
             name=name,
             description=description,
             configuration=configuration if configuration is not None else {},
+            owner_id=owner_id,
         )
         self.session.add(experiment)
         self.session.flush()
@@ -31,6 +33,41 @@ class ExperimentRepository:
 
     def get_experiment(self, experiment_id: UUID) -> Experiment | None:
         return self.session.get(Experiment, experiment_id)
+
+    def get_accessible_experiment(
+        self,
+        experiment_id: UUID,
+        user_id: UUID,
+        is_admin: bool = False,
+    ) -> Experiment | None:
+        statement = select(Experiment).where(Experiment.id == experiment_id)
+
+        if not is_admin:
+            statement = statement.where(Experiment.owner_id == user_id)
+
+        return self.session.scalar(statement)
+
+    def list_experiments_for_owner(
+        self,
+        owner_id: UUID,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Experiment]:
+        statement = (
+            select(Experiment)
+            .where(Experiment.owner_id == owner_id)
+            .order_by(Experiment.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(self.session.scalars(statement).all())
+
+    def list_all_experiments(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Experiment]:
+        return self.list_experiments(limit=limit, offset=offset)
 
     def list_experiments(
         self,

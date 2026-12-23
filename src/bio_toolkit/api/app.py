@@ -7,6 +7,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
 from bio_toolkit.api.auth import router as auth_router
+from bio_toolkit.api.experiments import router as experiments_router
 from bio_toolkit.persistence.config import load_database_settings
 from bio_toolkit.persistence.database import (
     create_database_engine,
@@ -56,5 +57,6 @@ def create_app(
         }
 
     app.include_router(auth_router)
+    app.include_router(experiments_router)
 
     return app

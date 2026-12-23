@@ -91,3 +91,85 @@ def test_failed_upgrade_does_not_leave_partial_schema(tmp_path, monkeypatch):
         assert {"experiments", "experiment_runs", "alembic_version"} <= tables
     finally:
         engine.dispose()
+
+
+def test_ownership_migration_preserves_legacy_experiments(tmp_path, monkeypatch):
+    database_path = tmp_path / "legacy_experiments.db"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    project_root = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(project_root / "alembic.ini"))
+
+    command.upgrade(alembic_config, "8a2faad050f0")
+
+    engine = create_engine(database_url)
+    experiment_id = "12345678-1234-5678-1234-567812345678"
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO experiments (
+                        id, name, description, configuration,
+                        created_at, updated_at
+                    )
+                    VALUES (
+                        :id, :name, :description, :configuration,
+                        :created_at, :updated_at
+                    )
+                    """
+                ),
+                {
+                    "id": experiment_id,
+                    "name": "Legacy experiment",
+                    "description": "Created before API ownership.",
+                    "configuration": "{}",
+                    "created_at": "2026-12-01 10:00:00",
+                    "updated_at": "2026-12-01 10:00:00",
+                },
+            )
+    finally:
+        engine.dispose()
+
+    command.upgrade(alembic_config, "head")
+
+    engine = create_engine(database_url)
+    try:
+        inspector = inspect(engine)
+        columns = {column["name"] for column in inspector.get_columns("experiments")}
+        foreign_keys = inspector.get_foreign_keys("experiments")
+        indexes = {index["name"] for index in inspector.get_indexes("experiments")}
+
+        assert "owner_id" in columns
+        assert "ix_experiments_owner_id" in indexes
+        assert any(
+            foreign_key["referred_table"] == "users"
+            and foreign_key["options"].get("ondelete") == "RESTRICT"
+            for foreign_key in foreign_keys
+        )
+
+        with engine.connect() as connection:
+            experiment = (
+                connection.execute(
+                    text(
+                        """
+                    SELECT name, description, owner_id
+                    FROM experiments
+                    WHERE id = :id
+                    """
+                    ),
+                    {"id": experiment_id},
+                )
+                .mappings()
+                .one()
+            )
+
+        assert experiment["name"] == "Legacy experiment"
+        assert experiment["description"] == "Created before API ownership."
+        assert experiment["owner_id"] is None
+    finally:
+        engine.dispose()

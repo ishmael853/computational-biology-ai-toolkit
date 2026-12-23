@@ -27,6 +27,13 @@ class Experiment(Base):
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    owner_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    owner: Mapped[User | None] = relationship(back_populates="experiments")
     configuration: Mapped[dict[str, Any]] = mapped_column(
         JSON, default=dict, nullable=False
     )
@@ -39,7 +46,6 @@ class Experiment(Base):
         onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
-
     runs: Mapped[list[ExperimentRun]] = relationship(
         back_populates="experiment", cascade="all, delete-orphan"
     )
@@ -119,3 +125,4 @@ class User(Base):
         onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
+    experiments: Mapped[list[Experiment]] = relationship(back_populates="owner")
