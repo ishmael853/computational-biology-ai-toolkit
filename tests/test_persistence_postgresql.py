@@ -1,0 +1,233 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import delete, func, inspect, select, update
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
+from bio_toolkit.persistence.config import load_database_settings
+from bio_toolkit.persistence.database import (
+    create_database_engine,
+    create_session_factory,
+)
+from bio_toolkit.persistence.models import Experiment, ExperimentRun
+from bio_toolkit.persistence.repository import ExperimentRepository
+
+POSTGRESQL_URL = os.getenv("TEST_POSTGRESQL_URL", "").strip()
+
+pytestmark = pytest.mark.skipif(
+    not POSTGRESQL_URL,
+    reason="Set TEST_POSTGRESQL_URL to run PostgreSQL integration tests.",
+)
+
+
+@pytest.fixture(scope="module")
+def pg_engine() -> Iterator[Engine]:
+    url = make_url(POSTGRESQL_URL)
+    if (
+        url.drivername != "postgresql+psycopg"
+        or not url.host
+        or not url.username
+        or not url.database
+        or not url.database.endswith("_test")
+    ):
+        raise ValueError(
+            "TEST_POSTGRESQL_URL must target a PostgreSQL database "
+            "whose name ends with '_test'."
+        )
+
+    environment = {
+        "APP_ENV": "testing",
+        "DATABASE_URL": POSTGRESQL_URL,
+    }
+    root = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(root / "alembic.ini"))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("APP_ENV", "testing")
+        patch.setenv("DATABASE_URL", POSTGRESQL_URL)
+        command.upgrade(alembic_config, "head")
+
+    engine = create_database_engine(load_database_settings(environ=environment))
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def pg_session_factory(pg_engine: Engine) -> sessionmaker[Session]:
+    return create_session_factory(pg_engine)
+
+
+@pytest.fixture
+def pg_experiment_ids(pg_engine: Engine) -> Iterator[list[UUID]]:
+    created_ids: list[UUID] = []
+    yield created_ids
+    if created_ids:
+        with pg_engine.begin() as connection:
+            connection.execute(delete(Experiment).where(Experiment.id.in_(created_ids)))
+
+
+@pytest.fixture
+def pg_session(
+    pg_session_factory: sessionmaker[Session],
+    pg_experiment_ids: list[UUID],
+) -> Iterator[Session]:
+    session = pg_session_factory()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
+def create_tracked_experiment(
+    session: Session,
+    tracked_ids: list[UUID],
+) -> Experiment:
+    experiment = ExperimentRepository(session).create_experiment(
+        name="PostgreSQL integration test",
+        configuration={"pipeline": {"steps": ["validate", "benchmark"]}},
+    )
+    tracked_ids.append(experiment.id)
+    return experiment
+
+
+def test_postgresql_migrations_and_json_uuid_round_trip(
+    pg_engine: Engine,
+    pg_session: Session,
+    pg_session_factory: sessionmaker[Session],
+    pg_experiment_ids: list[UUID],
+) -> None:
+    assert {"experiments", "experiment_runs"}.issubset(
+        set(inspect(pg_engine).get_table_names())
+    )
+
+    experiment = create_tracked_experiment(pg_session, pg_experiment_ids)
+    repository = ExperimentRepository(pg_session)
+    run = repository.create_run(
+        experiment_id=experiment.id,
+        provider="test-provider",
+        model_name="test-model",
+        configuration_snapshot={"temperature": 0.2, "options": {"seed": 42}},
+    )
+    repository.transition_run(run.id, "running")
+    repository.transition_run(
+        run.id,
+        "completed",
+        report={"metrics": {"accuracy": 0.97}, "labels": ["A", "B"]},
+        execution_metadata={"runtime": "postgresql"},
+        duration_seconds=1.25,
+    )
+    pg_session.commit()
+
+    with pg_session_factory() as verification_session:
+        saved_experiment = verification_session.get(Experiment, experiment.id)
+        saved_run = verification_session.get(ExperimentRun, run.id)
+        assert saved_experiment is not None
+        assert saved_run is not None
+        assert isinstance(saved_experiment.id, UUID)
+        assert saved_experiment.configuration["pipeline"]["steps"] == [
+            "validate",
+            "benchmark",
+        ]
+        assert saved_run.status == "completed"
+        assert saved_run.configuration_snapshot["options"]["seed"] == 42
+        assert saved_run.report["metrics"]["accuracy"] == 0.97
+        assert saved_run.execution_metadata["runtime"] == "postgresql"
+
+
+def test_postgresql_rejects_invalid_run_status(
+    pg_session: Session,
+    pg_experiment_ids: list[UUID],
+) -> None:
+    experiment = create_tracked_experiment(pg_session, pg_experiment_ids)
+    run = ExperimentRepository(pg_session).create_run(
+        experiment.id,
+        provider="test-provider",
+        model_name="test-model",
+    )
+    pg_session.commit()
+
+    with pytest.raises(IntegrityError):
+        pg_session.execute(
+            update(ExperimentRun)
+            .where(ExperimentRun.id == run.id)
+            .values(status="invalid-status")
+        )
+        pg_session.commit()
+
+    pg_session.rollback()
+
+
+def test_postgresql_foreign_key_cascade_deletes_runs(
+    pg_session: Session,
+    pg_experiment_ids: list[UUID],
+) -> None:
+    experiment = create_tracked_experiment(pg_session, pg_experiment_ids)
+    run = ExperimentRepository(pg_session).create_run(
+        experiment.id,
+        provider="test-provider",
+        model_name="test-model",
+    )
+    pg_session.commit()
+
+    pg_session.execute(delete(Experiment).where(Experiment.id == experiment.id))
+    pg_session.commit()
+
+    remaining = pg_session.scalar(
+        select(func.count())
+        .select_from(ExperimentRun)
+        .where(ExperimentRun.id == run.id)
+    )
+    assert remaining == 0
+
+
+def test_postgresql_transaction_rollback_removes_new_records(
+    pg_session: Session,
+    pg_experiment_ids: list[UUID],
+) -> None:
+    experiment = create_tracked_experiment(pg_session, pg_experiment_ids)
+    run = ExperimentRepository(pg_session).create_run(
+        experiment.id,
+        provider="test-provider",
+        model_name="test-model",
+    )
+    pg_session.rollback()
+
+    assert pg_session.get(Experiment, experiment.id) is None
+    assert pg_session.get(ExperimentRun, run.id) is None
+
+
+def test_postgresql_completed_report_is_immutable(
+    pg_session: Session,
+    pg_experiment_ids: list[UUID],
+) -> None:
+    experiment = create_tracked_experiment(pg_session, pg_experiment_ids)
+    repository = ExperimentRepository(pg_session)
+    run = repository.create_run(
+        experiment.id,
+        provider="test-provider",
+        model_name="test-model",
+    )
+    repository.transition_run(run.id, "running")
+    repository.transition_run(
+        run.id,
+        "completed",
+        report={"result": "original"},
+    )
+    pg_session.commit()
+
+    saved_run = pg_session.get(ExperimentRun, run.id)
+    assert saved_run is not None
+    saved_run.report = {"result": "modified"}
+
+    with pytest.raises(ValueError, match="immutable"):
+        pg_session.flush()
+
+    pg_session.rollback()
