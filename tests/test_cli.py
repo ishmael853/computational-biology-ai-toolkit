@@ -862,3 +862,88 @@ def test_compare_cli_requires_two_completed_runs(
 
     assert result == 1
     assert "At least two completed runs" in caplog.text
+
+
+def test_history_disposes_engine_when_session_setup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from bio_toolkit.persistence import database
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    engine = EngineStub()
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+
+    monkeypatch.setattr(
+        database,
+        "create_database_engine",
+        lambda settings: engine,
+    )
+
+    def fail_session_factory(engine: object) -> object:
+        raise SQLAlchemyError("Simulated database failure.")
+
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        fail_session_factory,
+    )
+
+    with pytest.raises(ValueError, match="Could not read experiment history"):
+        cli._read_history_records(limit=10, offset=0)
+
+    assert engine.disposed is True
+
+
+def test_comparison_disposes_engine_when_session_setup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from argparse import Namespace
+    from uuid import UUID
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from bio_toolkit.persistence import database
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    engine = EngineStub()
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+
+    monkeypatch.setattr(
+        database,
+        "create_database_engine",
+        lambda settings: engine,
+    )
+
+    def fail_session_factory(engine: object) -> object:
+        raise SQLAlchemyError("Simulated database failure.")
+
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        fail_session_factory,
+    )
+
+    args = Namespace(
+        experiment_id=UUID("12345678-1234-5678-1234-567812345678"),
+        comparison_output=None,
+        json_output=False,
+    )
+
+    with pytest.raises(ValueError, match="Could not compare persisted experiment runs"):
+        cli._run_experiment_comparison(args)
+
+    assert engine.disposed is True
