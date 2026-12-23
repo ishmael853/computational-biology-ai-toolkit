@@ -53,3 +53,52 @@ def test_api_version_fallback_when_package_metadata_is_missing(
     monkeypatch.setattr(api_app, "version", missing_package_version)
 
     assert api_app.create_app().version == "0.0.0"
+
+
+def test_api_lifespan_initializes_and_disposes_database(monkeypatch) -> None:
+    class FakeEngine:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    engine = FakeEngine()
+    session_factory = object()
+    monkeypatch.setattr(api_app, "load_database_settings", lambda: object())
+    monkeypatch.setattr(api_app, "create_database_engine", lambda _: engine)
+    monkeypatch.setattr(
+        api_app,
+        "create_session_factory",
+        lambda _: session_factory,
+    )
+
+    app = create_app()
+
+    async def run_lifespan() -> None:
+        async with app.router.lifespan_context(app):
+            assert app.state.session_factory is session_factory
+            assert not engine.disposed
+
+    asyncio.run(run_lifespan())
+    assert engine.disposed
+
+
+def test_api_lifespan_accepts_injected_session_factory(monkeypatch) -> None:
+    session_factory = object()
+
+    def unexpected_database_initialization():
+        raise AssertionError("Database initialization should be bypassed.")
+
+    monkeypatch.setattr(
+        api_app,
+        "load_database_settings",
+        unexpected_database_initialization,
+    )
+
+    app = create_app(session_factory=session_factory)
+
+    async def run_lifespan() -> None:
+        async with app.router.lifespan_context(app):
+            assert app.state.session_factory is session_factory
+
+    asyncio.run(run_lifespan())

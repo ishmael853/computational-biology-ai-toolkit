@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 bio-benchmark = "bio_toolkit.cli:main"
+bio-benchmark-create-admin = "bio_toolkit.api.create_admin:main"
 
 [project.optional-dependencies]
 dev = [
@@ -42,6 +43,12 @@ api = [
     "fastapi>=0.115,<1.0",
     "uvicorn[standard]>=0.34,<1.0",
     "httpx>=0.28,<1.0",
+    "PyJWT>=2.10,<3.0",
+    "pwdlib[argon2]>=0.2,<1.0",
+    "email-validator>=2.2,<3.0",
+    "sqlalchemy>=2.0,<3.0",
+    "alembic>=1.13,<2.0",
+    "psycopg[binary]>=3.2,<4.0",
 ]
 
 [tool.setuptools.packages.find]
