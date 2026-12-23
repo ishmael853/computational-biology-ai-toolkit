@@ -1,0 +1,55 @@
+import asyncio
+from importlib.metadata import PackageNotFoundError
+
+import httpx
+
+import bio_toolkit.api.app as api_app
+from bio_toolkit.api.app import create_app
+
+
+def request_api(path: str) -> httpx.Response:
+    async def make_request() -> httpx.Response:
+        transport = httpx.ASGITransport(app=create_app())
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+        ) as client:
+            return await client.get(path)
+
+    return asyncio.run(make_request())
+
+
+def test_api_health_endpoint() -> None:
+    response = request_api("/api/v1/health")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "service": "computational-biology-ai-toolkit",
+    }
+
+
+def test_api_openapi_documentation() -> None:
+    response = request_api("/openapi.json")
+
+    assert response.status_code == 200
+    schema = response.json()
+    assert schema["info"]["title"] == "Computational Biology AI Toolkit API"
+    assert "/api/v1/health" in schema["paths"]
+
+
+def test_api_health_response_is_json() -> None:
+    response = request_api("/api/v1/health")
+
+    assert response.headers["content-type"].startswith("application/json")
+
+
+def test_api_version_fallback_when_package_metadata_is_missing(
+    monkeypatch,
+) -> None:
+    def missing_package_version(_: str) -> str:
+        raise PackageNotFoundError
+
+    monkeypatch.setattr(api_app, "version", missing_package_version)
+
+    assert api_app.create_app().version == "0.0.0"
