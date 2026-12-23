@@ -118,6 +118,9 @@ class ExperimentRepository:
             )
             .order_by(ExperimentRun.started_at.asc())
         )
+        if self.session.get_bind().dialect.name == "postgresql":
+            statement = statement.with_for_update(skip_locked=True)
+
         stale_runs = list(self.session.scalars(statement).all())
 
         if not stale_runs:

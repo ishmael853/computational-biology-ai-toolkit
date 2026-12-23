@@ -231,3 +231,61 @@ def test_postgresql_completed_report_is_immutable(
         pg_session.flush()
 
     pg_session.rollback()
+
+
+def test_postgresql_stale_recovery_skips_runs_locked_by_another_worker(
+    pg_session_factory: sessionmaker[Session],
+    pg_experiment_ids: list[UUID],
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    cutoff = datetime.now(UTC)
+    stale_time = cutoff - timedelta(hours=2)
+
+    with pg_session_factory() as setup_session:
+        experiment = create_tracked_experiment(setup_session, pg_experiment_ids)
+        repository = ExperimentRepository(setup_session)
+        locked_run = repository.create_run(
+            experiment.id,
+            provider="test-provider",
+            model_name="locked-model",
+        )
+        available_run = repository.create_run(
+            experiment.id,
+            provider="test-provider",
+            model_name="available-model",
+        )
+        locked_run.started_at = stale_time
+        available_run.started_at = stale_time
+        locked_run_id = locked_run.id
+        available_run_id = available_run.id
+        setup_session.commit()
+
+    with (
+        pg_session_factory() as locking_session,
+        pg_session_factory() as recovery_session,
+    ):
+        locked_record = locking_session.scalar(
+            select(ExperimentRun)
+            .where(ExperimentRun.id == locked_run_id)
+            .with_for_update()
+        )
+        assert locked_record is not None
+
+        recovered = ExperimentRepository(recovery_session).recover_stale_runs(
+            cutoff=cutoff
+        )
+
+        assert [run.id for run in recovered] == [available_run_id]
+        recovery_session.commit()
+        locking_session.rollback()
+
+    with pg_session_factory() as verification_session:
+        locked_record = verification_session.get(ExperimentRun, locked_run_id)
+        available_record = verification_session.get(ExperimentRun, available_run_id)
+        assert locked_record is not None
+        assert available_record is not None
+        assert locked_record.status == "pending"
+        assert available_record.status == "failed"
