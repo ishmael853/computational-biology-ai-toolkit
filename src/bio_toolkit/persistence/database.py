@@ -57,6 +57,11 @@ def create_database_engine(
             "connect",
             lambda connection, _: connection.execute("PRAGMA foreign_keys=ON"),
         )
+        event.listen(
+            engine,
+            "begin",
+            lambda connection: connection.exec_driver_sql("BEGIN"),
+        )
     return engine
 
 

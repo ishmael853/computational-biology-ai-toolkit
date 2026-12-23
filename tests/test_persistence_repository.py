@@ -183,3 +183,126 @@ def test_lists_all_runs_when_limit_is_none(session_factory):
 
         assert len(repository.list_runs(experiment.id, limit=2)) == 2
         assert len(repository.list_runs(experiment.id, limit=None)) == 5
+
+
+def test_transaction_rollback_removes_experiment_and_run(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Rollback recovery test")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+
+        experiment_id = experiment.id
+        run_id = run.id
+
+        session.rollback()
+
+    with session_factory() as verification_session:
+        repository = ExperimentRepository(verification_session)
+
+        assert repository.get_experiment(experiment_id) is None
+        assert repository.get_run(run_id) is None
+
+
+def test_recovers_only_runs_older_than_explicit_cutoff(session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Interrupted run recovery")
+
+        stale_pending = repository.create_run(experiment.id, "ollama", "model-a")
+        stale_running = repository.create_run(experiment.id, "ollama", "model-b")
+        active_running = repository.create_run(experiment.id, "ollama", "model-c")
+
+        repository.transition_run(stale_running.id, "running")
+        repository.transition_run(active_running.id, "running")
+
+        cutoff = datetime.now(UTC) - timedelta(hours=1)
+        stale_time = cutoff - timedelta(hours=1)
+
+        stale_pending.started_at = stale_time
+        stale_running.started_at = stale_time
+        active_running.started_at = datetime.now(UTC)
+
+        session.commit()
+
+        recovered = repository.recover_stale_runs(cutoff=cutoff)
+
+        assert {run.id for run in recovered} == {
+            stale_pending.id,
+            stale_running.id,
+        }
+        assert all(run.status == "failed" for run in recovered)
+        assert all(run.completed_at is not None for run in recovered)
+        assert all(
+            run.execution_metadata["recovery_reason"] == "stale_run_recovery"
+            for run in recovered
+        )
+
+        session.commit()
+
+        assert repository.get_run(active_running.id).status == "running"
+
+
+def test_stale_run_recovery_does_not_change_terminal_runs(session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Terminal recovery safety")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+
+        repository.transition_run(run.id, "running")
+        repository.transition_run(run.id, "completed", report={"score": 95})
+
+        cutoff = datetime.now(UTC) + timedelta(hours=1)
+        recovered = repository.recover_stale_runs(cutoff=cutoff)
+
+        assert recovered == []
+        assert repository.get_run(run.id).status == "completed"
+
+
+@pytest.mark.parametrize(
+    "cutoff",
+    [
+        "2026-12-22T00:00:00Z",
+        None,
+        __import__("datetime").datetime(2026, 12, 22),
+    ],
+)
+def test_stale_run_recovery_rejects_invalid_cutoffs(session_factory, cutoff):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match="timezone-aware datetime"):
+            repository.recover_stale_runs(cutoff=cutoff)
+
+
+def test_recovers_interrupted_run_after_session_restart(session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    cutoff = datetime.now(UTC)
+    stale_time = cutoff - timedelta(hours=2)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Session restart recovery")
+        run = repository.create_run(experiment.id, "ollama", "model-restart")
+        repository.transition_run(run.id, "running")
+        run.started_at = stale_time
+        run_id = run.id
+        session.commit()
+
+    with session_factory() as recovery_session:
+        repository = ExperimentRepository(recovery_session)
+        recovered = repository.recover_stale_runs(cutoff=cutoff)
+        assert len(recovered) == 1
+        assert recovered[0].id == run_id
+        recovery_session.commit()
+
+    with session_factory() as verification_session:
+        repository = ExperimentRepository(verification_session)
+        stored_run = repository.get_run(run_id)
+        assert stored_run is not None
+        assert stored_run.status == "failed"
+        assert stored_run.execution_metadata["recovery_reason"] == "stale_run_recovery"
+        assert stored_run.completed_at is not None

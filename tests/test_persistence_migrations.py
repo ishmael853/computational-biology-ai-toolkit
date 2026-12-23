@@ -44,3 +44,50 @@ def test_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
             )
     finally:
         engine.dispose()
+
+
+def test_failed_upgrade_does_not_leave_partial_schema(tmp_path, monkeypatch):
+    import pytest
+    from alembic.operations import Operations
+
+    database_path = tmp_path / "failed_migration.db"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+
+    monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    project_root = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(project_root / "alembic.ini"))
+
+    original_create_table = Operations.create_table
+    calls = 0
+
+    def fail_on_second_table(self, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("Simulated migration failure.")
+        return original_create_table(self, *args, **kwargs)
+
+    monkeypatch.setattr(Operations, "create_table", fail_on_second_table)
+
+    with pytest.raises(RuntimeError, match="Simulated migration failure"):
+        command.upgrade(alembic_config, "head")
+
+    engine = create_engine(database_url)
+    try:
+        tables = set(inspect(engine).get_table_names())
+        assert "experiments" not in tables
+        assert "experiment_runs" not in tables
+    finally:
+        engine.dispose()
+
+    monkeypatch.setattr(Operations, "create_table", original_create_table)
+    command.upgrade(alembic_config, "head")
+
+    engine = create_engine(database_url)
+    try:
+        tables = set(inspect(engine).get_table_names())
+        assert {"experiments", "experiment_runs", "alembic_version"} <= tables
+    finally:
+        engine.dispose()

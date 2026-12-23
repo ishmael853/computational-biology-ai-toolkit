@@ -97,6 +97,48 @@ class ExperimentRepository:
 
         return list(self.session.scalars(statement).all())
 
+    def recover_stale_runs(self, cutoff: datetime) -> list[ExperimentRun]:
+        """Mark pending or running runs older than a UTC cutoff as failed.
+
+        The caller owns the transaction and must commit or roll it back.
+        Recovery is explicit and does not retry interrupted executions.
+        """
+        if (
+            not isinstance(cutoff, datetime)
+            or cutoff.tzinfo is None
+            or cutoff.utcoffset() is None
+        ):
+            raise ValueError("cutoff must be a timezone-aware datetime.")
+
+        statement = (
+            select(ExperimentRun)
+            .where(
+                ExperimentRun.status.in_({"pending", "running"}),
+                ExperimentRun.started_at < cutoff,
+            )
+            .order_by(ExperimentRun.started_at.asc())
+        )
+        stale_runs = list(self.session.scalars(statement).all())
+
+        if not stale_runs:
+            return []
+
+        recovered_at = datetime.now(UTC).isoformat()
+
+        for run in stale_runs:
+            previous_status = run.status
+            run.status = "failed"
+            run.completed_at = datetime.now(UTC)
+            run.execution_metadata = {
+                **run.execution_metadata,
+                "recovery_reason": "stale_run_recovery",
+                "recovery_previous_status": previous_status,
+                "recovered_at_utc": recovered_at,
+            }
+
+        self.session.flush()
+        return stale_runs
+
     def transition_run(
         self,
         run_id: UUID,
