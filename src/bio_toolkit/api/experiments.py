@@ -142,6 +142,7 @@ def create_experiment_run(
         dataset_version=request.dataset_version,
         prompt_version=request.prompt_version,
         report_schema_version=request.report_schema_version,
+        max_attempts=request.max_attempts,
     )
     session.commit()
     session.refresh(run)
@@ -170,3 +171,38 @@ def list_experiment_runs(
 
     runs = repository.list_runs(experiment.id, limit=limit, offset=offset)
     return [ExperimentRunResponse.model_validate(run) for run in runs]
+
+
+@router.post(
+    "/{experiment_id}/runs/{run_id}/cancel",
+    response_model=ExperimentRunResponse,
+)
+def cancel_experiment_run(
+    experiment_id: UUID,
+    run_id: UUID,
+    session: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> ExperimentRunResponse:
+    if user.role not in {"admin", "researcher"}:
+        raise HTTPException(status_code=403, detail="Insufficient permissions.")
+
+    repository = ExperimentRepository(session)
+    experiment = repository.get_accessible_experiment(
+        experiment_id,
+        user.id,
+        is_admin=user.role == "admin",
+    )
+    if experiment is None:
+        raise HTTPException(status_code=404, detail="Experiment not found.")
+
+    run = repository.get_run(run_id)
+    if run is None or run.experiment_id != experiment.id:
+        raise HTTPException(status_code=404, detail="Run not found.")
+
+    cancelled_run = repository.request_run_cancellation(run.id)
+    if cancelled_run is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
+
+    session.commit()
+    session.refresh(cancelled_run)
+    return ExperimentRunResponse.model_validate(cancelled_run)

@@ -362,3 +362,25 @@ def test_generic_runner_rejects_invalid_prompt_version():
             model_name="test-model",
             prompt_version=" ",
         )
+
+
+def test_generic_runner_reports_progress_for_each_case_and_completion():
+    progress: list[tuple[int, int]] = []
+
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+        progress_callback=lambda completed, total: progress.append((completed, total)),
+    )
+
+    assert report["summary"]["total_tests"] == 15
+    assert progress == [(completed, 15) for completed in range(16)]
+
+
+def test_generic_runner_rejects_non_callable_progress_callback():
+    with pytest.raises(TypeError, match="progress_callback"):
+        run_ai_benchmark(
+            provider=FakeProvider(),
+            model_name="test-model",
+            progress_callback="invalid",
+        )

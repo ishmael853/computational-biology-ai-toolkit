@@ -78,7 +78,10 @@ def test_experiment_and_run_timestamps_are_generated(session_factory):
         session.commit()
         assert experiment.created_at.tzinfo is not None
         assert experiment.updated_at.tzinfo is not None
-        assert experiment.runs[0].started_at.tzinfo is not None
+        assert experiment.runs[0].started_at is None
+        assert experiment.runs[0].attempt_count == 0
+        assert experiment.runs[0].max_attempts == 3
+        assert experiment.runs[0].available_at.tzinfo is not None
 
 
 def test_rejects_invalid_run_status(session_factory):

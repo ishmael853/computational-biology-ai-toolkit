@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from bio_toolkit.persistence.config import load_database_settings
@@ -203,45 +205,48 @@ def test_transaction_rollback_removes_experiment_and_run(session_factory):
         assert repository.get_run(run_id) is None
 
 
-def test_recovers_only_runs_older_than_explicit_cutoff(session_factory):
+def test_recovers_only_runs_with_expired_worker_leases(session_factory):
     from datetime import UTC, datetime, timedelta
 
     with session_factory() as session:
         repository = ExperimentRepository(session)
-        experiment = repository.create_experiment("Interrupted run recovery")
+        experiment = repository.create_experiment("Worker lease recovery")
 
-        stale_pending = repository.create_run(experiment.id, "ollama", "model-a")
-        stale_running = repository.create_run(experiment.id, "ollama", "model-b")
-        active_running = repository.create_run(experiment.id, "ollama", "model-c")
+        stale_run = repository.create_run(experiment.id, "ollama", "model-a")
+        active_run = repository.create_run(experiment.id, "ollama", "model-b")
+        pending_run = repository.create_run(experiment.id, "ollama", "model-c")
+        session.commit()
 
-        repository.transition_run(stale_running.id, "running")
-        repository.transition_run(active_running.id, "running")
+        claimed_at = datetime.now(UTC) + timedelta(seconds=1)
+        claimed_stale = repository.claim_next_run(
+            "worker-stale", lease_seconds=60, now=claimed_at
+        )
+        assert claimed_stale is not None
+        claimed_active = repository.claim_next_run(
+            "worker-active", lease_seconds=60, now=claimed_at
+        )
+        assert claimed_active is not None
+        session.commit()
 
-        cutoff = datetime.now(UTC) - timedelta(hours=1)
-        stale_time = cutoff - timedelta(hours=1)
-
-        stale_pending.started_at = stale_time
-        stale_running.started_at = stale_time
-        active_running.started_at = datetime.now(UTC)
-
+        cutoff = claimed_at + timedelta(seconds=120)
+        stale_run.lease_expires_at = cutoff - timedelta(seconds=1)
+        active_run.lease_expires_at = cutoff + timedelta(seconds=60)
         session.commit()
 
         recovered = repository.recover_stale_runs(cutoff=cutoff)
 
-        assert {run.id for run in recovered} == {
-            stale_pending.id,
-            stale_running.id,
-        }
-        assert all(run.status == "failed" for run in recovered)
-        assert all(run.completed_at is not None for run in recovered)
-        assert all(
-            run.execution_metadata["recovery_reason"] == "stale_run_recovery"
-            for run in recovered
+        assert [run.id for run in recovered] == [stale_run.id]
+        assert recovered[0].status == "pending"
+        assert recovered[0].worker_id is None
+        assert recovered[0].lease_expires_at is None
+        assert recovered[0].execution_metadata["recovery_reason"] == (
+            "expired_worker_lease"
         )
 
         session.commit()
 
-        assert repository.get_run(active_running.id).status == "running"
+        assert repository.get_run(active_run.id).status == "running"
+        assert repository.get_run(pending_run.id).status == "pending"
 
 
 def test_stale_run_recovery_does_not_change_terminal_runs(session_factory):
@@ -280,32 +285,32 @@ def test_stale_run_recovery_rejects_invalid_cutoffs(session_factory, cutoff):
 def test_recovers_interrupted_run_after_session_restart(session_factory):
     from datetime import UTC, datetime, timedelta
 
-    cutoff = datetime.now(UTC)
-    stale_time = cutoff - timedelta(hours=2)
+    claimed_at = datetime.now(UTC) + timedelta(seconds=1)
+    cutoff = claimed_at + timedelta(seconds=120)
 
     with session_factory() as session:
         repository = ExperimentRepository(session)
         experiment = repository.create_experiment("Session restart recovery")
-        run = repository.create_run(experiment.id, "ollama", "model-restart")
-        repository.transition_run(run.id, "running")
-        run.started_at = stale_time
-        run_id = run.id
+        repository.create_run(experiment.id, "ollama", "model-restart")
+        session.commit()
+
+        claimed = repository.claim_next_run(
+            "worker-before-restart", lease_seconds=60, now=claimed_at
+        )
+        assert claimed is not None
+        run_id = claimed.id
         session.commit()
 
     with session_factory() as recovery_session:
         repository = ExperimentRepository(recovery_session)
         recovered = repository.recover_stale_runs(cutoff=cutoff)
+
         assert len(recovered) == 1
         assert recovered[0].id == run_id
+        assert recovered[0].status == "pending"
+        assert recovered[0].worker_id is None
+        assert recovered[0].lease_expires_at is None
         recovery_session.commit()
-
-    with session_factory() as verification_session:
-        repository = ExperimentRepository(verification_session)
-        stored_run = repository.get_run(run_id)
-        assert stored_run is not None
-        assert stored_run.status == "failed"
-        assert stored_run.execution_metadata["recovery_reason"] == "stale_run_recovery"
-        assert stored_run.completed_at is not None
 
 
 def test_experiment_access_is_scoped_to_owner(session_factory):
@@ -382,3 +387,474 @@ def test_administrator_can_access_owned_and_legacy_experiments(session_factory):
             owned_experiment.id,
             legacy_experiment.id,
         }
+
+
+def test_claims_due_run_and_increments_attempt_count(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Claim test")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-a", lease_seconds=60, now=now)
+
+        assert claimed is not None
+        assert claimed.id == run.id
+        assert claimed.status == "running"
+        assert claimed.attempt_count == 1
+        assert claimed.worker_id == "worker-a"
+        assert claimed.lease_expires_at is not None
+        session.commit()
+
+
+def test_claim_next_run_returns_none_when_queue_is_empty(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        assert repository.claim_next_run("worker-empty") is None
+
+
+def test_lease_renewal_requires_current_worker(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Lease renewal")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-owner", lease_seconds=30, now=now)
+        assert claimed is not None
+
+        renewed = repository.renew_run_lease(
+            run.id,
+            "worker-owner",
+            lease_seconds=90,
+            now=now + timedelta(seconds=5),
+        )
+        assert renewed.lease_expires_at is not None
+        assert renewed.lease_expires_at.replace(tzinfo=UTC) == (
+            now + timedelta(seconds=95)
+        )
+
+        with pytest.raises(ValueError, match="no longer owns"):
+            repository.renew_run_lease(
+                run.id,
+                "worker-other",
+                now=now + timedelta(seconds=6),
+            )
+
+
+def test_claimed_run_completion_requires_active_owner(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Finalization")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-owner", lease_seconds=60, now=now)
+        assert claimed is not None
+
+        with pytest.raises(ValueError, match="no longer owns"):
+            repository.complete_claimed_run(
+                run.id,
+                "worker-other",
+                {"summary": {"passed": 1}},
+                now=now + timedelta(seconds=1),
+            )
+
+        completed = repository.complete_claimed_run(
+            run.id,
+            "worker-owner",
+            {"summary": {"passed": 1}},
+            execution_metadata={"worker": "worker-owner"},
+            duration_seconds=2.5,
+            now=now + timedelta(seconds=1),
+        )
+        assert completed.status == "completed"
+        assert completed.report == {"summary": {"passed": 1}}
+        assert completed.worker_id is None
+        assert completed.lease_expires_at is None
+        session.commit()
+
+
+def test_retry_claimed_run_requeues_without_incrementing_attempt(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Retry test")
+        run = repository.create_run(experiment.id, "ollama", "model-a", max_attempts=3)
+        claimed = repository.claim_next_run("worker-retry", lease_seconds=60, now=now)
+        assert claimed is not None
+
+        retry_at = now + timedelta(seconds=2)
+        retried = repository.retry_claimed_run(
+            run.id,
+            "worker-retry",
+            retry_delay_seconds=10,
+            execution_metadata={"provider_error_count": 1},
+            now=retry_at,
+        )
+        assert retried.status == "pending"
+        assert retried.attempt_count == 1
+        assert retried.worker_id is None
+        assert retried.lease_expires_at is None
+        assert retried.started_at is None
+        assert retried.execution_metadata["retry_reason"] == "execution_failure"
+        assert retried.execution_metadata["provider_error_count"] == 1
+        assert retried.available_at.replace(tzinfo=UTC) == (
+            retry_at + timedelta(seconds=10)
+        )
+        session.commit()
+
+
+def test_pending_run_cancellation_is_immediate(session_factory):
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Pending cancellation")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+
+        cancelled = repository.request_run_cancellation(run.id, now=now)
+
+        assert cancelled is not None
+        assert cancelled.status == "cancelled"
+        assert cancelled.cancel_requested_at is not None
+        assert cancelled.completed_at is not None
+        assert cancelled.worker_id is None
+        assert cancelled.lease_expires_at is None
+        assert repository.claim_next_run("worker-cancel") is None
+        session.commit()
+
+
+def test_running_cancellation_blocks_renewal_and_retry(session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Running cancellation")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-cancel", lease_seconds=60, now=now)
+        assert claimed is not None
+
+        requested = repository.request_run_cancellation(
+            run.id, now=now + timedelta(seconds=1)
+        )
+        assert requested is not None
+        assert requested.status == "running"
+        assert requested.cancel_requested_at is not None
+
+        with pytest.raises(ValueError, match="no longer owns"):
+            repository.renew_run_lease(
+                run.id, "worker-cancel", now=now + timedelta(seconds=2)
+            )
+
+        with pytest.raises(ValueError, match="cancellation was requested"):
+            repository.retry_claimed_run(
+                run.id,
+                "worker-cancel",
+                retry_delay_seconds=5,
+                now=now + timedelta(seconds=2),
+            )
+
+        cancelled = repository.cancel_claimed_run(
+            run.id,
+            "worker-cancel",
+            execution_metadata={"cancellation_reason": "requested"},
+            now=now + timedelta(seconds=2),
+        )
+        assert cancelled.status == "cancelled"
+        assert cancelled.execution_metadata["cancellation_reason"] == "requested"
+        session.commit()
+
+
+def test_claimed_run_cannot_be_cancelled_without_request(session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Cancellation guard")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-guard", lease_seconds=60, now=now)
+        assert claimed is not None
+
+        with pytest.raises(ValueError, match="no longer owns"):
+            repository.cancel_claimed_run(
+                run.id, "worker-guard", now=now + timedelta(seconds=1)
+            )
+
+        stored = repository.get_run(run.id)
+        assert stored is not None
+        assert stored.status == "running"
+        assert stored.cancel_requested_at is None
+
+
+@pytest.mark.parametrize("max_attempts", [True, 0, 11, 1.5, "3", None])
+def test_create_run_rejects_invalid_max_attempts(session_factory, max_attempts):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Invalid attempts")
+
+        with pytest.raises(ValueError, match="max_attempts"):
+            repository.create_run(
+                experiment.id, "ollama", "model-a", max_attempts=max_attempts
+            )
+
+
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("recover_stale_runs", {"cutoff": datetime.now()}),
+        ("claim_next_run", {"worker_id": "worker", "now": datetime.now()}),
+        (
+            "renew_run_lease",
+            {"run_id": None, "worker_id": "worker", "now": datetime.now()},
+        ),
+        ("request_run_cancellation", {"run_id": None, "now": datetime.now()}),
+    ],
+)
+def test_repository_rejects_naive_timestamps(session_factory, method, args):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match="timezone-aware"):
+            getattr(repository, method)(**args)
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "message"),
+    [
+        ("claim_next_run", {"worker_id": ""}, "worker_id"),
+        ("claim_next_run", {"worker_id": "w" * 101}, "worker_id"),
+        (
+            "claim_next_run",
+            {"worker_id": "worker", "lease_seconds": True},
+            "lease_seconds",
+        ),
+        (
+            "claim_next_run",
+            {"worker_id": "worker", "lease_seconds": 0},
+            "lease_seconds",
+        ),
+        ("renew_run_lease", {"run_id": None, "worker_id": ""}, "worker_id"),
+        (
+            "renew_run_lease",
+            {"run_id": None, "worker_id": "worker", "lease_seconds": False},
+            "lease_seconds",
+        ),
+        (
+            "renew_run_lease",
+            {"run_id": None, "worker_id": "worker", "lease_seconds": 0},
+            "lease_seconds",
+        ),
+        (
+            "retry_claimed_run",
+            {"run_id": None, "worker_id": "", "retry_delay_seconds": 1},
+            "worker_id",
+        ),
+        (
+            "retry_claimed_run",
+            {"run_id": None, "worker_id": "worker", "retry_delay_seconds": True},
+            "retry_delay_seconds",
+        ),
+        (
+            "retry_claimed_run",
+            {"run_id": None, "worker_id": "worker", "retry_delay_seconds": -1},
+            "retry_delay_seconds",
+        ),
+    ],
+)
+def test_repository_rejects_invalid_queue_operation_arguments(
+    session_factory, method, args, message
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match=message):
+            getattr(repository, method)(**args)
+
+
+def test_recovers_expired_run_when_retry_attempts_are_exhausted(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Exhausted recovery")
+        repository.create_run(experiment.id, "ollama", "model-a", max_attempts=1)
+        claimed = repository.claim_next_run("worker-exhausted", 30, now)
+        assert claimed is not None
+
+        cutoff = now + timedelta(seconds=60)
+        recovered = repository.recover_stale_runs(cutoff)
+
+        assert len(recovered) == 1
+        assert recovered[0].status == "failed"
+        assert recovered[0].completed_at is not None
+        assert recovered[0].worker_id is None
+        assert recovered[0].lease_expires_at is None
+        assert recovered[0].execution_metadata["recovery_previous_status"] == "running"
+
+
+def test_cancels_expired_run_with_pending_cancellation_request(session_factory):
+    now = datetime.now(UTC) + timedelta(seconds=1)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Recovery cancellation")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-cancelled", 30, now)
+        assert claimed is not None
+
+        repository.request_run_cancellation(run.id, now=now + timedelta(seconds=2))
+        recovered = repository.recover_stale_runs(now + timedelta(seconds=60))
+
+        assert len(recovered) == 1
+        assert recovered[0].status == "cancelled"
+        assert recovered[0].completed_at is not None
+        assert recovered[0].worker_id is None
+        assert recovered[0].lease_expires_at is None
+        assert recovered[0].execution_metadata["cancellation_reason"] == (
+            "requested_before_lease_expiry"
+        )
+
+
+@pytest.mark.parametrize(
+    ("worker_id", "report", "duration", "now", "message"),
+    [
+        (" ", {"result": "ok"}, None, None, "worker_id"),
+        ("worker-a", None, None, None, "must include a report"),
+        ("worker-a", {"result": "ok"}, -1, None, "duration_seconds"),
+        (
+            "worker-a",
+            {"result": "ok"},
+            None,
+            datetime(2026, 1, 1),
+            "timezone-aware",
+        ),
+    ],
+)
+def test_complete_claimed_run_rejects_invalid_finalization_arguments(
+    session_factory, worker_id, report, duration, now, message
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Invalid finalization")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-a", 300)
+        assert claimed is not None
+
+        with pytest.raises(ValueError, match=message):
+            repository.complete_claimed_run(
+                run.id,
+                worker_id,
+                report,
+                duration_seconds=duration,
+                now=now,
+            )
+
+
+def test_retry_claimed_run_rejects_missing_run(session_factory):
+    from uuid import uuid4
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match="does not exist"):
+            repository.retry_claimed_run(uuid4(), "worker-a", 1)
+
+
+def test_retry_claimed_run_rejects_exhausted_attempts(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Exhausted retry")
+        repository.create_run(experiment.id, "ollama", "model-a", max_attempts=1)
+        claimed = repository.claim_next_run("worker-a", 300)
+        assert claimed is not None
+
+        with pytest.raises(ValueError, match="exhausted"):
+            repository.retry_claimed_run(claimed.id, "worker-a", 1)
+
+
+def test_transition_run_rejects_missing_run(session_factory):
+    from uuid import uuid4
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match="does not exist"):
+            repository.transition_run(uuid4(), "failed")
+
+
+def test_retry_claimed_run_rejects_oversized_worker_id(session_factory):
+    from uuid import uuid4
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        with pytest.raises(ValueError, match="must not exceed 100"):
+            repository.retry_claimed_run(uuid4(), "w" * 101, 1)
+
+
+def test_request_run_cancellation_is_idempotent_for_pending_run(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Repeated cancellation")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+
+        first = repository.request_run_cancellation(run.id)
+        second = repository.request_run_cancellation(run.id)
+
+        assert first is not None
+        assert second is not None
+        assert first.status == second.status == "cancelled"
+        assert second.cancel_requested_at == first.cancel_requested_at
+
+
+def test_request_run_cancellation_is_idempotent_for_running_run(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Repeated running cancellation")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-a", 300)
+        assert claimed is not None
+
+        first = repository.request_run_cancellation(run.id)
+        second = repository.request_run_cancellation(run.id)
+
+        assert first is not None
+        assert second is not None
+        assert first.status == second.status == "running"
+        assert second.cancel_requested_at == first.cancel_requested_at
+
+
+def test_retry_claimed_run_rejects_naive_timestamp(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Naive retry timestamp")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-a", 300)
+        assert claimed is not None
+
+        with pytest.raises(ValueError, match="timezone-aware"):
+            repository.retry_claimed_run(
+                run.id,
+                "worker-a",
+                1,
+                now=datetime(2026, 1, 1),
+            )
+
+
+def test_fail_claimed_run_finalizes_owned_run(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Failure finalization")
+        run = repository.create_run(experiment.id, "ollama", "model-a")
+        claimed = repository.claim_next_run("worker-fail", 300)
+        assert claimed is not None
+
+        failed = repository.fail_claimed_run(
+            run.id,
+            "worker-fail",
+            execution_metadata={"failure_reason": "provider_unavailable"},
+            duration_seconds=1.5,
+        )
+
+        assert failed.status == "failed"
+        assert failed.completed_at is not None
+        assert failed.duration_seconds == 1.5
+        assert failed.worker_id is None
+        assert failed.lease_expires_at is None
+        assert failed.execution_metadata["failure_reason"] == "provider_unavailable"

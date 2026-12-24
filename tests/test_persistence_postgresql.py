@@ -242,7 +242,7 @@ def test_postgresql_stale_recovery_skips_runs_locked_by_another_worker(
     from sqlalchemy import select
 
     cutoff = datetime.now(UTC)
-    stale_time = cutoff - timedelta(hours=2)
+    expired_time = cutoff - timedelta(hours=2)
 
     with pg_session_factory() as setup_session:
         experiment = create_tracked_experiment(setup_session, pg_experiment_ids)
@@ -257,8 +257,10 @@ def test_postgresql_stale_recovery_skips_runs_locked_by_another_worker(
             provider="test-provider",
             model_name="available-model",
         )
-        locked_run.started_at = stale_time
-        available_run.started_at = stale_time
+        repository.transition_run(locked_run.id, "running")
+        repository.transition_run(available_run.id, "running")
+        locked_run.lease_expires_at = expired_time
+        available_run.lease_expires_at = expired_time
         locked_run_id = locked_run.id
         available_run_id = available_run.id
         setup_session.commit()
@@ -279,6 +281,7 @@ def test_postgresql_stale_recovery_skips_runs_locked_by_another_worker(
         )
 
         assert [run.id for run in recovered] == [available_run_id]
+        assert recovered[0].status == "pending"
         recovery_session.commit()
         locking_session.rollback()
 
@@ -287,5 +290,60 @@ def test_postgresql_stale_recovery_skips_runs_locked_by_another_worker(
         available_record = verification_session.get(ExperimentRun, available_run_id)
         assert locked_record is not None
         assert available_record is not None
+        assert locked_record.status == "running"
+        assert available_record.status == "pending"
+        assert available_record.lease_expires_at is None
+
+
+def test_postgresql_claim_skips_runs_locked_by_another_worker(
+    pg_session_factory: sessionmaker[Session],
+    pg_experiment_ids: list[UUID],
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    cutoff = datetime.now(UTC) + timedelta(seconds=1)
+
+    with pg_session_factory() as setup_session:
+        experiment = create_tracked_experiment(setup_session, pg_experiment_ids)
+        repository = ExperimentRepository(setup_session)
+        locked_run = repository.create_run(
+            experiment.id, "test-provider", "locked-model"
+        )
+        available_run = repository.create_run(
+            experiment.id, "test-provider", "available-model"
+        )
+        locked_run_id = locked_run.id
+        available_run_id = available_run.id
+        setup_session.commit()
+
+    with (
+        pg_session_factory() as locking_session,
+        pg_session_factory() as claiming_session,
+    ):
+        locked_record = locking_session.get(ExperimentRun, locked_run_id)
+        assert locked_record is not None
+        locking_session.execute(
+            select(ExperimentRun.id)
+            .where(ExperimentRun.id == locked_run_id)
+            .with_for_update()
+        )
+
+        claimed = ExperimentRepository(claiming_session).claim_next_run(
+            worker_id="postgres-worker",
+            now=cutoff,
+        )
+
+        assert claimed is not None
+        assert claimed.id == available_run_id
+        assert claimed.status == "running"
+        assert claimed.worker_id == "postgres-worker"
+        claiming_session.commit()
+        locking_session.rollback()
+
+    with pg_session_factory() as verification_session:
+        locked_record = verification_session.get(ExperimentRun, locked_run_id)
+        available_record = verification_session.get(ExperimentRun, available_run_id)
+        assert locked_record is not None
+        assert available_record is not None
         assert locked_record.status == "pending"
-        assert available_record.status == "failed"
+        assert available_record.status == "running"

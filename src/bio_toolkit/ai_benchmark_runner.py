@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -117,6 +118,7 @@ def run_ai_benchmark(
     output_path: Path | None = None,
     timeout: int = 120,
     prompt_version: str = DEFAULT_PROMPT_VERSION,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Run the scientific benchmark using any compatible AI provider."""
 
@@ -131,6 +133,9 @@ def run_ai_benchmark(
 
     if not isinstance(prompt_version, str) or not prompt_version.strip():
         raise ValueError("prompt_version must be a non-empty string.")
+
+    if progress_callback is not None and not callable(progress_callback):
+        raise TypeError("progress_callback must be callable or None.")
 
     logger.info(
         "Starting AI benchmark using provider '%s' and model '%s'.",
@@ -153,7 +158,10 @@ def run_ai_benchmark(
     finish_reasons: dict[str, int] = {}
     successful_generations = 0
 
-    for case in dataset:
+    for completed_cases, case in enumerate(dataset):
+        if progress_callback is not None:
+            progress_callback(completed_cases, len(dataset))
+
         case_id = case["id"]
         prompt = build_gc_prompt(case)
 
@@ -217,6 +225,9 @@ def run_ai_benchmark(
                 **parsed_answer,
             }
         )
+
+    if progress_callback is not None:
+        progress_callback(len(dataset), len(dataset))
 
     model_metadata = {
         "provider": getattr(provider, "provider_name", type(provider).__name__),

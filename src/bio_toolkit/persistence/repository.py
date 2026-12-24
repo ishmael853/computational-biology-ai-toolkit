@@ -1,8 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from bio_toolkit.persistence.models import Experiment, ExperimentRun
@@ -93,7 +93,15 @@ class ExperimentRepository:
         dataset_version: str | None = None,
         prompt_version: str | None = None,
         report_schema_version: str | None = None,
+        max_attempts: int = 3,
     ) -> ExperimentRun:
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 10
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 10.")
+
         if self.get_experiment(experiment_id) is None:
             raise ValueError("Experiment does not exist.")
 
@@ -109,6 +117,7 @@ class ExperimentRepository:
             dataset_version=dataset_version,
             prompt_version=prompt_version,
             report_schema_version=report_schema_version,
+            max_attempts=max_attempts,
         )
         self.session.add(run)
         self.session.flush()
@@ -126,7 +135,7 @@ class ExperimentRepository:
         statement = (
             select(ExperimentRun)
             .where(ExperimentRun.experiment_id == experiment_id)
-            .order_by(ExperimentRun.started_at.desc())
+            .order_by(ExperimentRun.created_at.desc())
             .offset(offset)
         )
         if limit is not None:
@@ -135,10 +144,11 @@ class ExperimentRepository:
         return list(self.session.scalars(statement).all())
 
     def recover_stale_runs(self, cutoff: datetime) -> list[ExperimentRun]:
-        """Mark pending or running runs older than a UTC cutoff as failed.
+        """Recover running jobs whose worker leases have expired.
 
-        The caller owns the transaction and must commit or roll it back.
-        Recovery is explicit and does not retry interrupted executions.
+        Cancellation-requested jobs are marked cancelled. Other jobs with
+        retry attempts remaining return to the queue; exhausted jobs fail.
+        The caller owns the transaction.
         """
         if (
             not isinstance(cutoff, datetime)
@@ -150,34 +160,445 @@ class ExperimentRepository:
         statement = (
             select(ExperimentRun)
             .where(
-                ExperimentRun.status.in_({"pending", "running"}),
-                ExperimentRun.started_at < cutoff,
+                ExperimentRun.status == "running",
+                ExperimentRun.lease_expires_at.is_not(None),
+                ExperimentRun.lease_expires_at <= cutoff,
             )
-            .order_by(ExperimentRun.started_at.asc())
+            .order_by(ExperimentRun.lease_expires_at.asc())
         )
         if self.session.get_bind().dialect.name == "postgresql":
             statement = statement.with_for_update(skip_locked=True)
 
-        stale_runs = list(self.session.scalars(statement).all())
+        expired_runs = list(self.session.scalars(statement).all())
+        recovered_at = datetime.now(UTC)
+        recovered: list[ExperimentRun] = []
 
-        if not stale_runs:
-            return []
-
-        recovered_at = datetime.now(UTC).isoformat()
-
-        for run in stale_runs:
-            previous_status = run.status
-            run.status = "failed"
-            run.completed_at = datetime.now(UTC)
+        for run in expired_runs:
             run.execution_metadata = {
                 **run.execution_metadata,
-                "recovery_reason": "stale_run_recovery",
-                "recovery_previous_status": previous_status,
-                "recovered_at_utc": recovered_at,
+                "recovery_reason": "expired_worker_lease",
+                "recovered_at_utc": recovered_at.isoformat(),
             }
+            run.worker_id = None
+            run.lease_expires_at = None
+
+            if run.cancel_requested_at is not None:
+                run.status = "cancelled"
+                run.completed_at = recovered_at
+                run.execution_metadata["cancellation_reason"] = (
+                    "requested_before_lease_expiry"
+                )
+            elif run.attempt_count < run.max_attempts:
+                run.started_at = None
+                run.status = "pending"
+                run.available_at = recovered_at
+                run.execution_metadata["retry_reason"] = "worker_lease_expired"
+            else:
+                run.status = "failed"
+                run.completed_at = recovered_at
+                run.execution_metadata["recovery_previous_status"] = "running"
+
+            recovered.append(run)
 
         self.session.flush()
-        return stale_runs
+        return recovered
+
+    def claim_next_run(
+        self,
+        worker_id: str,
+        lease_seconds: int = 300,
+        now: datetime | None = None,
+    ) -> ExperimentRun | None:
+        """Atomically claim the next due pending run."""
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id must be a non-empty string.")
+        if len(worker_id) > 100:
+            raise ValueError("worker_id must not exceed 100 characters.")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int):
+            raise ValueError("lease_seconds must be a positive integer.")
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds must be a positive integer.")
+
+        claimed_at = now if now is not None else datetime.now(UTC)
+        if (
+            not isinstance(claimed_at, datetime)
+            or claimed_at.tzinfo is None
+            or claimed_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        lease_expiry = claimed_at + timedelta(seconds=lease_seconds)
+        eligible = (
+            select(ExperimentRun.id)
+            .where(
+                ExperimentRun.status == "pending",
+                ExperimentRun.available_at <= claimed_at,
+                ExperimentRun.attempt_count < ExperimentRun.max_attempts,
+            )
+            .order_by(
+                ExperimentRun.available_at.asc(),
+                ExperimentRun.created_at.asc(),
+            )
+            .limit(1)
+        )
+
+        dialect = self.session.get_bind().dialect.name
+
+        if dialect == "postgresql":
+            candidate_id = self.session.scalar(
+                eligible.with_for_update(skip_locked=True)
+            )
+            if candidate_id is None:
+                return None
+            target = ExperimentRun.id == candidate_id
+        else:
+            target = ExperimentRun.id == eligible.scalar_subquery()
+
+        claim_statement = (
+            update(ExperimentRun)
+            .where(
+                target,
+                ExperimentRun.status == "pending",
+                ExperimentRun.available_at <= claimed_at,
+                ExperimentRun.attempt_count < ExperimentRun.max_attempts,
+            )
+            .values(
+                status="running",
+                attempt_count=ExperimentRun.attempt_count + 1,
+                started_at=claimed_at,
+                worker_id=worker_id,
+                lease_expires_at=lease_expiry,
+            )
+            .returning(ExperimentRun.id)
+        )
+
+        claimed_id = self.session.scalar(claim_statement)
+        if claimed_id is None:
+            return None
+
+        self.session.flush()
+        run = self.get_run(claimed_id)
+        if run is not None:
+            self.session.refresh(run)
+        return run
+
+    def renew_run_lease(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        lease_seconds: int = 300,
+        now: datetime | None = None,
+    ) -> ExperimentRun:
+        """Extend an active worker lease without allowing ownership takeover."""
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id must be a non-empty string.")
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, int)
+            or lease_seconds <= 0
+        ):
+            raise ValueError("lease_seconds must be a positive integer.")
+
+        renewed_at = now if now is not None else datetime.now(UTC)
+        if (
+            not isinstance(renewed_at, datetime)
+            or renewed_at.tzinfo is None
+            or renewed_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        statement = (
+            update(ExperimentRun)
+            .where(
+                ExperimentRun.id == run_id,
+                ExperimentRun.status == "running",
+                ExperimentRun.worker_id == worker_id,
+                ExperimentRun.lease_expires_at > renewed_at,
+                ExperimentRun.cancel_requested_at.is_(None),
+            )
+            .values(lease_expires_at=renewed_at + timedelta(seconds=lease_seconds))
+            .returning(ExperimentRun.id)
+        )
+        renewed_id = self.session.scalar(
+            statement.execution_options(synchronize_session=False)
+        )
+        if renewed_id is None:
+            raise ValueError("Worker no longer owns this run or its lease has expired.")
+
+        self.session.flush()
+        run = self.get_run(renewed_id)
+        if run is None:
+            raise ValueError("Renewed experiment run could not be retrieved.")
+        self.session.refresh(run)
+        return run
+
+    def request_run_cancellation(
+        self,
+        run_id: UUID,
+        now: datetime | None = None,
+    ) -> ExperimentRun | None:
+        """Cancel pending work or request cooperative cancellation of active work."""
+        requested_at = now if now is not None else datetime.now(UTC)
+        if (
+            not isinstance(requested_at, datetime)
+            or requested_at.tzinfo is None
+            or requested_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        pending_statement = (
+            update(ExperimentRun)
+            .where(
+                ExperimentRun.id == run_id,
+                ExperimentRun.status == "pending",
+            )
+            .values(
+                status="cancelled",
+                cancel_requested_at=requested_at,
+                completed_at=requested_at,
+                worker_id=None,
+                lease_expires_at=None,
+            )
+            .returning(ExperimentRun.id)
+        )
+        updated_id = self.session.scalar(
+            pending_statement.execution_options(synchronize_session=False)
+        )
+
+        if updated_id is None:
+            running_statement = (
+                update(ExperimentRun)
+                .where(
+                    ExperimentRun.id == run_id,
+                    ExperimentRun.status == "running",
+                    ExperimentRun.cancel_requested_at.is_(None),
+                )
+                .values(cancel_requested_at=requested_at)
+                .returning(ExperimentRun.id)
+            )
+            updated_id = self.session.scalar(
+                running_statement.execution_options(synchronize_session=False)
+            )
+
+        if updated_id is None:
+            return self.get_run(run_id)
+
+        self.session.flush()
+        run = self.get_run(updated_id)
+        if run is not None:
+            self.session.refresh(run)
+        return run
+
+    def _finalize_claimed_run(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        new_status: str,
+        report: dict[str, Any] | None = None,
+        execution_metadata: dict[str, Any] | None = None,
+        duration_seconds: float | None = None,
+        now: datetime | None = None,
+        require_cancel_requested: bool = False,
+    ) -> ExperimentRun:
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id must be a non-empty string.")
+        if new_status == "completed" and report is None:
+            raise ValueError("A completed run must include a report.")
+        if duration_seconds is not None and duration_seconds < 0:
+            raise ValueError("duration_seconds must not be negative.")
+
+        finalized_at = now if now is not None else datetime.now(UTC)
+        if (
+            not isinstance(finalized_at, datetime)
+            or finalized_at.tzinfo is None
+            or finalized_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        values: dict[str, Any] = {
+            "status": new_status,
+            "completed_at": finalized_at,
+            "duration_seconds": duration_seconds,
+            "worker_id": None,
+            "lease_expires_at": None,
+        }
+        if report is not None:
+            values["report"] = report
+        if execution_metadata is not None:
+            run = self.get_run(run_id)
+            if run is None:
+                raise ValueError("Experiment run does not exist.")
+            values["execution_metadata"] = {
+                **run.execution_metadata,
+                **execution_metadata,
+            }
+
+        conditions = [
+            ExperimentRun.id == run_id,
+            ExperimentRun.status == "running",
+            ExperimentRun.worker_id == worker_id,
+            ExperimentRun.lease_expires_at > finalized_at,
+        ]
+        if require_cancel_requested:
+            conditions.append(ExperimentRun.cancel_requested_at.is_not(None))
+        else:
+            conditions.append(ExperimentRun.cancel_requested_at.is_(None))
+
+        statement = (
+            update(ExperimentRun)
+            .where(*conditions)
+            .values(**values)
+            .returning(ExperimentRun.id)
+        )
+        finalized_id = self.session.scalar(
+            statement.execution_options(synchronize_session=False)
+        )
+        if finalized_id is None:
+            raise ValueError("Worker no longer owns this run or its lease has expired.")
+
+        self.session.flush()
+        run = self.get_run(finalized_id)
+        if run is None:
+            raise ValueError("Finalized experiment run could not be retrieved.")
+        self.session.refresh(run)
+        return run
+
+    def complete_claimed_run(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        report: dict[str, Any],
+        execution_metadata: dict[str, Any] | None = None,
+        duration_seconds: float | None = None,
+        now: datetime | None = None,
+    ) -> ExperimentRun:
+        """Complete a run only while the caller holds its active lease."""
+        return self._finalize_claimed_run(
+            run_id,
+            worker_id,
+            "completed",
+            report=report,
+            execution_metadata=execution_metadata,
+            duration_seconds=duration_seconds,
+            now=now,
+        )
+
+    def retry_claimed_run(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        retry_delay_seconds: int,
+        execution_metadata: dict[str, Any] | None = None,
+        now: datetime | None = None,
+    ) -> ExperimentRun:
+        """Requeue a failed attempt while its worker still owns the lease."""
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id must be a non-empty string.")
+        if len(worker_id) > 100:
+            raise ValueError("worker_id must not exceed 100 characters.")
+        if (
+            isinstance(retry_delay_seconds, bool)
+            or not isinstance(retry_delay_seconds, int)
+            or retry_delay_seconds < 0
+        ):
+            raise ValueError("retry_delay_seconds must be a non-negative integer.")
+
+        retried_at = now if now is not None else datetime.now(UTC)
+        if (
+            not isinstance(retried_at, datetime)
+            or retried_at.tzinfo is None
+            or retried_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        run = self.get_run(run_id)
+        if run is None:
+            raise ValueError("Experiment run does not exist.")
+        if run.attempt_count >= run.max_attempts:
+            raise ValueError("Experiment run has exhausted its retry attempts.")
+
+        metadata = {
+            **run.execution_metadata,
+            **(execution_metadata or {}),
+            "retry_reason": "execution_failure",
+            "retry_scheduled_at_utc": retried_at.isoformat(),
+        }
+
+        statement = (
+            update(ExperimentRun)
+            .where(
+                ExperimentRun.id == run_id,
+                ExperimentRun.status == "running",
+                ExperimentRun.worker_id == worker_id,
+                ExperimentRun.lease_expires_at > retried_at,
+                ExperimentRun.attempt_count < ExperimentRun.max_attempts,
+                ExperimentRun.cancel_requested_at.is_(None),
+            )
+            .values(
+                status="pending",
+                available_at=retried_at + timedelta(seconds=retry_delay_seconds),
+                started_at=None,
+                completed_at=None,
+                duration_seconds=None,
+                report=None,
+                worker_id=None,
+                lease_expires_at=None,
+                execution_metadata=metadata,
+            )
+            .returning(ExperimentRun.id)
+        )
+        retried_id = self.session.scalar(
+            statement.execution_options(synchronize_session=False)
+        )
+        if retried_id is None:
+            raise ValueError(
+                "Worker no longer owns this run, its lease expired, "
+                "or cancellation was requested."
+            )
+
+        self.session.flush()
+        retried = self.get_run(retried_id)
+        if retried is None:
+            raise ValueError("Retried experiment run could not be retrieved.")
+        self.session.refresh(retried)
+        return retried
+
+    def fail_claimed_run(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        execution_metadata: dict[str, Any] | None = None,
+        duration_seconds: float | None = None,
+        now: datetime | None = None,
+    ) -> ExperimentRun:
+        """Fail a run only while the caller holds its active lease."""
+        return self._finalize_claimed_run(
+            run_id,
+            worker_id,
+            "failed",
+            execution_metadata=execution_metadata,
+            duration_seconds=duration_seconds,
+            now=now,
+        )
+
+    def cancel_claimed_run(
+        self,
+        run_id: UUID,
+        worker_id: str,
+        execution_metadata: dict[str, Any] | None = None,
+        duration_seconds: float | None = None,
+        now: datetime | None = None,
+    ) -> ExperimentRun:
+        """Finalize cancellation while the worker still holds its active lease."""
+        return self._finalize_claimed_run(
+            run_id,
+            worker_id,
+            "cancelled",
+            execution_metadata=execution_metadata,
+            duration_seconds=duration_seconds,
+            now=now,
+            require_cancel_requested=True,
+        )
 
     def transition_run(
         self,

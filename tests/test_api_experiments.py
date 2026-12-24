@@ -233,6 +233,9 @@ def test_researcher_creates_pending_run(api, session_factory):
     assert response.json()["status"] == "pending"
     assert response.json()["provider"] == "ollama"
     assert response.json()["experiment_id"] == experiment_id
+    assert response.json()["attempt_count"] == 0
+    assert response.json()["max_attempts"] == 3
+    assert response.json()["available_at"] is not None
 
 
 def test_viewer_cannot_create_run(api, session_factory):
@@ -405,3 +408,181 @@ def test_patch_rejects_empty_update(api, session_factory):
     )
 
     assert response.status_code == 422
+
+
+def test_researcher_creates_run_with_custom_retry_limit(api, session_factory):
+    account, request = api
+    researcher_id = account("retry-owner@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Retry policy test", owner_id=researcher_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs",
+        researcher_id,
+        json={
+            "provider": "ollama",
+            "model_name": "qwen2.5:1.5b",
+            "max_attempts": 5,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["attempt_count"] == 0
+    assert response.json()["max_attempts"] == 5
+    assert response.json()["available_at"] is not None
+
+
+@pytest.mark.parametrize("max_attempts", [0, 11, -1])
+def test_run_creation_rejects_invalid_retry_limits(api, session_factory, max_attempts):
+    account, request = api
+    researcher_id = account("invalid-retry@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Invalid retry policy", owner_id=researcher_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs",
+        researcher_id,
+        json={
+            "provider": "ollama",
+            "model_name": "qwen2.5:1.5b",
+            "max_attempts": max_attempts,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_researcher_cancels_pending_run(api, session_factory):
+    account, request = api
+    researcher_id = account("cancel-owner@example.com", "researcher")
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment(
+            "Cancellation test", owner_id=researcher_id
+        )
+        run = repository.create_run(experiment.id, provider="ollama", model_name="qwen")
+        experiment_id = str(experiment.id)
+        run_id = str(run.id)
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs/{run_id}/cancel",
+        researcher_id,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    assert response.json()["cancel_requested_at"] is not None
+
+
+def test_researcher_requests_cancellation_of_running_run(api, session_factory):
+    account, request = api
+    researcher_id = account("running-cancel@example.com", "researcher")
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment(
+            "Running cancellation test", owner_id=researcher_id
+        )
+        run = repository.create_run(experiment.id, provider="ollama", model_name="qwen")
+        run_id = str(run.id)
+        experiment_id = str(experiment.id)
+        repository.claim_next_run("worker-1")
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs/{run_id}/cancel",
+        researcher_id,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "running"
+    assert response.json()["cancel_requested_at"] is not None
+
+
+def test_viewer_cannot_cancel_run(api, session_factory):
+    account, request = api
+    researcher_id = account("cancel-owner-2@example.com", "researcher")
+    viewer_id = account("cancel-viewer@example.com", "viewer")
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment(
+            "Viewer cancellation test", owner_id=researcher_id
+        )
+        run = repository.create_run(experiment.id, provider="ollama", model_name="qwen")
+        experiment_id = str(experiment.id)
+        run_id = str(run.id)
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs/{run_id}/cancel",
+        viewer_id,
+    )
+
+    assert response.status_code == 403
+
+
+def test_researcher_cannot_cancel_another_users_run(api, session_factory):
+    account, request = api
+    owner_id = account("private-cancel-owner@example.com", "researcher")
+    other_id = account("private-cancel-other@example.com", "researcher")
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment(
+            "Private cancellation test", owner_id=owner_id
+        )
+        run = repository.create_run(experiment.id, provider="ollama", model_name="qwen")
+        experiment_id = str(experiment.id)
+        run_id = str(run.id)
+        session.commit()
+
+    response = request(
+        "POST",
+        f"/api/v1/experiments/{experiment_id}/runs/{run_id}/cancel",
+        other_id,
+    )
+
+    assert response.status_code == 404
+
+
+def test_repeated_api_cancellation_is_idempotent(api, session_factory):
+    account, request = api
+    researcher_id = account("repeat-cancel@example.com", "researcher")
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment(
+            "Repeated API cancellation", owner_id=researcher_id
+        )
+        run = repository.create_run(experiment.id, provider="ollama", model_name="qwen")
+        experiment_id = str(experiment.id)
+        run_id = str(run.id)
+        session.commit()
+
+    url = f"/api/v1/experiments/{experiment_id}/runs/{run_id}/cancel"
+    first = request("POST", url, researcher_id)
+    second = request("POST", url, researcher_id)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["status"] == "cancelled"
+    assert second.json()["status"] == "cancelled"
+    assert second.json()["cancel_requested_at"] == first.json()["cancel_requested_at"]

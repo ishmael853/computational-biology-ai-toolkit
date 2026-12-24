@@ -3,9 +3,11 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
+from time import sleep
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from bio_toolkit.ai_benchmark_repeatability import (
     analyze_ai_benchmark_repeatability,
@@ -171,6 +173,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print results as JSON.",
     )
 
+    worker_parser = subparsers.add_parser(
+        "worker",
+        help="Process queued experiment runs.",
+        description=(
+            "Execute queued experiment runs using database-backed worker leases."
+        ),
+    )
+    worker_parser.add_argument(
+        "--worker-id",
+        default=None,
+        help="Worker identifier (default: generated automatically).",
+    )
+    worker_parser.add_argument(
+        "--lease-seconds",
+        type=_positive_int,
+        default=300,
+        help="Worker lease duration in seconds (default: 300).",
+    )
+    worker_parser.add_argument(
+        "--poll-interval",
+        type=_positive_int,
+        default=5,
+        help="Queue polling interval in seconds (default: 5).",
+    )
+    worker_parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Process at most one queued run and exit.",
+    )
+
     compare_parser = subparsers.add_parser(
         "compare",
         help="Compare persisted experiment runs and generate a report.",
@@ -285,7 +317,11 @@ def _read_history_records(
                     "dataset_version": item.dataset_version,
                     "prompt_version": item.prompt_version,
                     "report_schema_version": item.report_schema_version,
-                    "started_at": item.started_at.isoformat(),
+                    "started_at": (
+                        item.started_at.isoformat()
+                        if item.started_at is not None
+                        else None
+                    ),
                     "completed_at": (
                         item.completed_at.isoformat()
                         if item.completed_at is not None
@@ -517,6 +553,74 @@ def _run_repeatability_analysis(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_worker(args: argparse.Namespace) -> int:
+    """Process queued experiment runs until interrupted or the queue is empty."""
+
+    processed = 0
+    try:
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from bio_toolkit.persistence.config import load_database_settings
+        from bio_toolkit.persistence.database import (
+            create_database_engine,
+            create_session_factory,
+        )
+        from bio_toolkit.persistence.repository import ExperimentRepository
+        from bio_toolkit.worker import ExperimentWorker
+    except ImportError as exc:
+        raise ValueError(
+            "Workers require the optional persistence dependencies. "
+            "Install them with: pip install -e .[persistence]"
+        ) from exc
+
+    engine = None
+    worker_id = args.worker_id or f"worker-{uuid4().hex}"
+    try:
+        engine = create_database_engine(load_database_settings())
+        session_factory = create_session_factory(engine)
+
+        with session_factory() as session:
+            recovered = ExperimentRepository(session).recover_stale_runs(
+                datetime.now(UTC)
+            )
+            session.commit()
+            if recovered:
+                logger.warning("Recovered %s expired experiment runs.", len(recovered))
+
+        worker = ExperimentWorker(
+            session_factory,
+            worker_id,
+            lease_seconds=args.lease_seconds,
+        )
+
+        while True:
+            status = worker.run_once()
+            if status is None:
+                if args.once:
+                    print("No queued experiment runs available.")
+                    return 0
+                sleep(args.poll_interval)
+                continue
+
+            processed += 1
+            print(f"Run processed: status={status}, worker_id={worker_id}")
+
+            if args.once:
+                return 0
+
+    except KeyboardInterrupt:
+        print(f"Worker stopped. Runs processed: {processed}")
+        return 0
+    except SQLAlchemyError as exc:
+        raise ValueError(
+            "Worker database operation failed. Check DATABASE_URL and ensure "
+            "database migrations have been applied."
+        ) from exc
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run a benchmark, health check, or repeatability analysis."""
 
@@ -540,6 +644,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "compare":
             return _run_experiment_comparison(args)
+
+        if args.command == "worker":
+            return _run_worker(args)
 
         provider = create_provider(args.provider)
 

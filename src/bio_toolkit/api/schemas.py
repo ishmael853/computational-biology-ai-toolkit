@@ -63,6 +63,7 @@ class ExperimentRunCreateRequest(BaseModel):
     prompt_version: str | None = Field(default=None, max_length=100)
     report_schema_version: str | None = Field(default=None, max_length=50)
     configuration_snapshot: dict[str, object] = Field(default_factory=dict)
+    max_attempts: int = Field(default=3, ge=1, le=10)
 
 
 class ExperimentRunResponse(BaseModel):
@@ -78,7 +79,11 @@ class ExperimentRunResponse(BaseModel):
     dataset_version: str | None
     prompt_version: str | None
     report_schema_version: str | None
-    started_at: datetime
+    attempt_count: int
+    max_attempts: int
+    available_at: datetime
+    started_at: datetime | None
+    cancel_requested_at: datetime | None
     completed_at: datetime | None
     duration_seconds: float | None
     configuration_snapshot: dict[str, object]

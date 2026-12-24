@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -406,7 +407,7 @@ def test_build_parser_accepts_health_command() -> None:
 def test_main_health_reports_readiness(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    status: str,
+    status: Literal["ready", "degraded", "unavailable"],
     expected_exit_code: int,
 ) -> None:
     from bio_toolkit.provider_interface import ProviderReadiness
@@ -723,14 +724,13 @@ def test_experiments_handles_missing_database_schema(
 
 @pytest.fixture
 def comparison_history_records(history_database: str) -> str:
-    from test_ai_benchmark_repeatability import build_report
-
     from bio_toolkit.persistence.config import load_database_settings
     from bio_toolkit.persistence.database import (
         create_database_engine,
         create_session_factory,
     )
     from bio_toolkit.persistence.repository import ExperimentRepository
+    from tests.test_ai_benchmark_repeatability import build_report
 
     engine = create_database_engine(load_database_settings())
     try:
@@ -947,3 +947,236 @@ def test_comparison_disposes_engine_when_session_setup_fails(
         cli._run_experiment_comparison(args)
 
     assert engine.disposed is True
+
+
+def test_build_parser_accepts_worker_defaults() -> None:
+    args = cli.build_parser().parse_args(["worker"])
+    assert args.command == "worker"
+    assert args.worker_id is None
+    assert args.lease_seconds == 300
+    assert args.poll_interval == 5
+    assert args.once is False
+
+
+def test_build_parser_accepts_custom_worker_arguments() -> None:
+    args = cli.build_parser().parse_args(
+        [
+            "worker",
+            "--worker-id",
+            "research-worker-1",
+            "--lease-seconds",
+            "120",
+            "--poll-interval",
+            "2",
+            "--once",
+        ]
+    )
+    assert args.worker_id == "research-worker-1"
+    assert args.lease_seconds == 120
+    assert args.poll_interval == 2
+    assert args.once is True
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["worker", "--lease-seconds", "0"],
+        ["worker", "--lease-seconds", "-1"],
+        ["worker", "--poll-interval", "0"],
+        ["worker", "--poll-interval", "-1"],
+    ],
+)
+def test_build_parser_rejects_invalid_worker_arguments(
+    arguments: list[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        cli.build_parser().parse_args(arguments)
+    assert exc_info.value.code == 2
+
+
+def test_worker_once_processes_run_and_disposes_engine(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from argparse import Namespace
+
+    from bio_toolkit import worker as worker_module
+    from bio_toolkit.persistence import database, repository
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    class SessionStub:
+        committed = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def commit(self) -> None:
+            self.committed = True
+
+    class WorkerStub:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def run_once(self) -> str:
+            return "completed"
+
+    engine = EngineStub()
+    session = SessionStub()
+    recovered: list[object] = []
+
+    monkeypatch.setattr(database, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        lambda engine: lambda: session,
+    )
+    monkeypatch.setattr(
+        repository.ExperimentRepository,
+        "recover_stale_runs",
+        lambda self, now: recovered,
+    )
+    monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
+
+    args = Namespace(
+        worker_id="test-worker",
+        lease_seconds=300,
+        poll_interval=5,
+        once=True,
+    )
+
+    assert cli._run_worker(args) == 0
+    assert session.committed is True
+    assert engine.disposed is True
+    assert "status=completed" in capsys.readouterr().out
+
+
+def test_worker_once_empty_queue_disposes_engine(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from argparse import Namespace
+
+    from bio_toolkit import worker as worker_module
+    from bio_toolkit.persistence import database, repository
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    class SessionStub:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def commit(self) -> None:
+            pass
+
+    class WorkerStub:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def run_once(self) -> None:
+            return None
+
+    engine = EngineStub()
+    monkeypatch.setattr(database, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        lambda engine: lambda: SessionStub(),
+    )
+    monkeypatch.setattr(
+        repository.ExperimentRepository,
+        "recover_stale_runs",
+        lambda self, now: [],
+    )
+    monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
+
+    args = Namespace(
+        worker_id=None,
+        lease_seconds=300,
+        poll_interval=5,
+        once=True,
+    )
+
+    assert cli._run_worker(args) == 0
+    assert engine.disposed is True
+    assert "No queued experiment runs available." in capsys.readouterr().out
+
+
+def test_worker_continuous_mode_stops_gracefully_on_keyboard_interrupt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from argparse import Namespace
+
+    from bio_toolkit import worker as worker_module
+    from bio_toolkit.persistence import database, repository
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    class SessionStub:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def commit(self) -> None:
+            pass
+
+    class WorkerStub:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self.calls = 0
+
+        def run_once(self) -> str | None:
+            self.calls += 1
+            return "completed" if self.calls == 1 else None
+
+    engine = EngineStub()
+    monkeypatch.setattr(database, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        lambda engine: lambda: SessionStub(),
+    )
+    monkeypatch.setattr(
+        repository.ExperimentRepository,
+        "recover_stale_runs",
+        lambda self, now: [],
+    )
+    monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
+
+    def interrupt_worker(seconds: int) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "sleep", interrupt_worker)
+
+    args = Namespace(
+        worker_id="continuous-worker",
+        lease_seconds=300,
+        poll_interval=5,
+        once=False,
+    )
+
+    assert cli._run_worker(args) == 0
+    assert engine.disposed is True
+    output = capsys.readouterr().out
+    assert "status=completed" in output
+    assert "Worker stopped. Runs processed: 1" in output

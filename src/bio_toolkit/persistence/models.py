@@ -59,6 +59,13 @@ class ExperimentRun(Base):
             name="ck_experiment_runs_status",
         ),
         Index("ix_experiment_runs_experiment_started", "experiment_id", "started_at"),
+        Index("ix_experiment_runs_queue", "status", "available_at", "created_at"),
+        Index("ix_experiment_runs_lease", "status", "lease_expires_at"),
+        CheckConstraint(
+            "attempt_count >= 0 AND max_attempts >= 1 "
+            "AND attempt_count <= max_attempts",
+            name="ck_experiment_runs_attempt_count",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -77,8 +84,22 @@ class ExperimentRun(Base):
     dataset_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
     prompt_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
     report_schema_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    attempt_count: Mapped[int] = mapped_column(default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(default=3, nullable=False)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    worker_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
