@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101827">
+    <meta name="description" content="Computational Biology AI Toolkit experiment management and scientific evaluation dashboard.">
+    <title>Bio Toolkit | Scientific AI Platform</title>
+    <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+    <div id="app">
+        <section id="login-view" class="auth-layout" aria-labelledby="login-title">
+            <div class="auth-panel">
+                <a class="brand" href="/" aria-label="Bio Toolkit home">
+                    <span class="brand-mark">B</span>
+                    <span>Bio Toolkit</span>
+                </a>
+                <div class="auth-content">
+                    <p class="eyebrow">SCIENTIFIC AI PLATFORM</p>
+                    <h1 id="login-title">Welcome back.</h1>
+                    <p class="muted">Sign in to manage experiments and evaluate scientific AI workloads.</p>
+                    <form id="login-form">
+                        <label for="email">Email address</label>
+                        <input id="email" name="email" type="email" autocomplete="username" required>
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" required>
+                        <p id="login-error" class="error-message" role="alert" hidden></p>
+                        <button id="login-button" class="primary-button" type="submit">Sign in</button>
+                    </form>
+                    <p class="auth-footnote">Authorized access only. Your account permissions determine available actions.</p>
+                </div>
+            </div>
+            <aside class="auth-aside">
+                <div class="aside-content">
+                    <span class="aside-symbol">⌬</span>
+                    <p class="eyebrow">COMPUTATIONAL BIOLOGY</p>
+                    <h2>Turn scientific experiments into measurable insight.</h2>
+                    <p>Manage evaluation workflows, monitor benchmark runs, and inspect reproducible results in one workspace.</p>
+                </div>
+                <span class="aside-caption">COMPUTATIONAL BIOLOGY AI TOOLKIT</span>
+            </aside>
+        </section>
+
+        <section id="workspace-view" class="workspace" hidden>
+            <aside class="sidebar">
+                <a class="brand sidebar-brand" href="/">
+                    <span class="brand-mark">B</span>
+                    <span>Bio Toolkit</span>
+                </a>
+                <p class="nav-heading">WORKSPACE</p>
+                <nav aria-label="Main navigation">
+                    <button class="nav-link active" data-view="overview" type="button">Overview</button>
+                    <button class="nav-link" data-view="experiments" type="button">Experiments</button>
+                </nav>
+                <div class="sidebar-bottom">
+                    <p class="nav-heading">ACCOUNT</p>
+                    <div id="account-summary" class="account-summary"></div>
+                    <button id="logout-button" class="nav-link logout-button" type="button">Sign out</button>
+                </div>
+            </aside>
+
+            <main class="main-content">
+                <header class="topbar">
+                    <div>
+                        <p class="eyebrow">SCIENTIFIC WORKSPACE</p>
+                        <h1 id="page-title">Overview</h1>
+                    </div>
+                    <span id="role-indicator" class="role-indicator"></span>
+                </header>
+
+                <section id="overview-view" class="content-view">
+                    <div class="welcome-card">
+                        <div>
+                            <p class="eyebrow">EXPERIMENT MANAGEMENT</p>
+                            <h2>Your research workspace.</h2>
+                            <p class="muted">Create experiments, submit evaluation runs, and monitor their lifecycle.</p>
+                        </div>
+                        <span class="welcome-symbol">⌬</span>
+                    </div>
+                    <div class="section-heading">
+                        <div>
+                            <h2>Workspace summary</h2>
+                            <p class="muted">Your accessible experiments and recent activity.</p>
+                        </div>
+                        <button id="overview-refresh" class="secondary-button" type="button">Refresh</button>
+                    </div>
+                    <div id="overview-stats" class="stats-grid">
+                        <article class="stat-card"><span>Experiments</span><strong id="experiment-count">—</strong></article>
+                        <article class="stat-card"><span>Total runs</span><strong id="run-count">—</strong></article>
+                        <article class="stat-card"><span>Active runs</span><strong id="active-count">—</strong></article>
+                        <article class="stat-card"><span>Completed runs</span><strong id="completed-count">—</strong></article>
+                    </div>
+                    <section class="panel service-health" aria-live="polite">
+                        <div class="section-heading">
+                            <div>
+                                <h2>API service health</h2>
+                                <p class="muted">Application service availability.</p>
+                            </div>
+                            <button id="health-refresh-button" class="secondary-button" type="button">
+                                Check status
+                            </button>
+                        </div>
+                        <p id="service-health-status" class="muted">Checking service status…</p>
+                    </section>
+                    <div class="section-heading">
+                        <div><h2>Recent experiments</h2></div>
+                        <button class="text-button" data-view="experiments" type="button">View all</button>
+                    </div>
+                    <div id="recent-experiments" class="panel">
+                        <p class="muted">Loading experiments…</p>
+                    </div>
+                </section>
+
+                <section id="experiments-view" class="content-view" hidden>
+                    <div class="section-heading">
+                        <div>
+                            <h2>Experiments</h2>
+                            <p class="muted">Create and manage your scientific evaluation experiments.</p>
+                        </div>
+                        <button id="create-experiment-button" class="primary-button" type="button">New experiment</button>
+                    </div>
+                    <div id="experiment-message" class="message" role="status" hidden></div>
+                    <div id="experiment-form-panel" class="panel" hidden>
+                        <h3 id="experiment-form-title">New experiment</h3>
+                        <form id="experiment-form">
+                            <label for="experiment-name">Experiment name</label>
+                            <input id="experiment-name" name="name" maxlength="200" required>
+                            <label for="experiment-description">Description</label>
+                            <textarea id="experiment-description" name="description" rows="3" maxlength="5000"></textarea>
+                            <div class="form-actions">
+                                <button id="save-experiment-button" class="primary-button" type="submit">
+                                    Save experiment
+                                </button>
+                                <button id="cancel-experiment-form" class="secondary-button" type="button">
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                    <div id="experiment-list" class="panel">
+                        <p class="muted">Loading experiments…</p>
+                    </div>
+                    <section id="experiment-detail" class="experiment-detail" hidden>
+                        <div class="section-heading">
+                            <div>
+                                <p class="eyebrow">EXPERIMENT DETAILS</p>
+                                <h2 id="detail-experiment-name"></h2>
+                                <p id="detail-experiment-description" class="muted"></p>
+                            </div>
+                            <div class="form-actions">
+                                <button id="edit-experiment-button" class="secondary-button" type="button">
+                                    Edit experiment
+                                </button>
+                                <button id="back-to-experiments" class="secondary-button" type="button">
+                                    Back to experiments
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="run-message" class="message" role="status" hidden></div>
+
+                        <div class="panel">
+                            <h3>Submit evaluation run</h3>
+                            <form id="run-form">
+                                <label for="run-provider">Provider</label>
+                                <input id="run-provider" name="provider" value="ollama" required>
+
+                                <label for="run-model">Model name</label>
+                                <input id="run-model" name="model_name" value="qwen2.5:1.5b" required>
+
+                                <label for="run-max-attempts">Maximum attempts</label>
+                                <input id="run-max-attempts" name="max_attempts"
+                                    type="number" min="1" max="10" value="3" required>
+
+                                <button id="submit-run-button" class="primary-button" type="submit">
+                                    Submit run
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="section-heading">
+                            <div>
+                                <h3>Evaluation runs</h3>
+                                <p class="muted">Execution status, retry attempts, and available actions.</p>
+                            </div>
+                            <button id="refresh-runs-button" class="secondary-button" type="button">
+                                Refresh runs
+                            </button>
+                        </div>
+
+                        <div id="run-list" class="panel">
+                            <p class="muted">Select an experiment to load its runs.</p>
+                        </div>
+
+                        <section id="scientific-results" class="panel" aria-live="polite">
+                            <div class="section-heading">
+                                <div>
+                                    <h3>Scientific results</h3>
+                                    <p class="muted">Benchmark accuracy and execution metrics from completed runs.</p>
+                                </div>
+                            </div>
+                            <div id="scientific-results-content">
+                                <p class="empty-state">Select a completed run to inspect its scientific results.</p>
+                            </div>
+                        </section>
+
+                        <section id="comparison-results" class="panel" aria-live="polite">
+                            <div class="section-heading">
+                                <div>
+                                    <h3>Experiment comparison</h3>
+                                    <p class="muted">Compare completed model runs using the same benchmark dataset.</p>
+                                </div>
+                                <button id="refresh-comparison-button" class="secondary-button" type="button">
+                                    Compare completed runs
+                                </button>
+                            </div>
+                            <div id="comparison-results-content">
+                                <p class="empty-state">Complete at least two compatible runs to compare model performance.</p>
+                            </div>
+                        </section>
+                    </section>
+                </section>
+            </main>
+        </section>
+    </div>
+</body>
+</html>

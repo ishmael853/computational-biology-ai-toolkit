@@ -102,3 +102,28 @@ def test_api_lifespan_accepts_injected_session_factory(monkeypatch) -> None:
             assert app.state.session_factory is session_factory
 
     asyncio.run(run_lifespan())
+
+
+def test_web_interface_serves_html() -> None:
+    response = request_api("/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert 'id="login-form"' in response.text
+    assert 'id="workspace-view"' in response.text
+
+
+def test_web_stylesheet_is_served() -> None:
+    response = request_api("/static/app.css")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/css")
+    assert len(response.text) > 0
+
+
+def test_web_javascript_is_served() -> None:
+    response = request_api("/static/app.js")
+
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
+    assert len(response.text) > 0

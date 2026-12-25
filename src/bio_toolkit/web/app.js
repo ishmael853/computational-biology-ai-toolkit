@@ -1,0 +1,748 @@
+"use strict";
+
+const TOKEN_KEY = "bioToolkitAccessToken";
+let runRefreshTimer = null;
+
+const state = {
+    token: sessionStorage.getItem(TOKEN_KEY),
+    user: null,
+    experiments: [],
+    selectedExperiment: null,
+    editingExperimentId: null,
+    runs: [],
+};
+
+const $ = (selector) => document.querySelector(selector);
+
+function showLogin() {
+    $("#login-view").hidden = false;
+    $("#workspace-view").hidden = true;
+}
+
+function showWorkspace() {
+    $("#login-view").hidden = true;
+    $("#workspace-view").hidden = false;
+}
+
+function setMessage(selector, message, isError = false) {
+    const element = $(selector);
+    if (!element) return;
+    element.textContent = message;
+    element.dataset.state = isError ? "error" : "success";
+    element.hidden = !message;
+}
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    })[character]);
+}
+
+async function apiRequest(path, options = {}) {
+    const headers = new Headers(options.headers || {});
+    headers.set("Accept", "application/json");
+
+    if (state.token) {
+        headers.set("Authorization", `Bearer ${state.token}`);
+    }
+    if (options.body && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+    }
+
+    const response = await fetch(path, { ...options, headers });
+
+    if (response.status === 401) {
+        logout();
+        throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+    const payload = contentType.includes("application/json")
+        ? await response.json()
+        : await response.text();
+
+    if (!response.ok) {
+        const detail = payload && typeof payload === "object"
+            ? payload.detail
+            : payload;
+        throw new Error(detail || `Request failed (${response.status}).`);
+    }
+    return payload;
+}
+
+function stopRunRefresh() {
+    if (runRefreshTimer !== null) {
+        window.clearInterval(runRefreshTimer);
+        runRefreshTimer = null;
+    }
+}
+
+function startRunRefresh() {
+    stopRunRefresh();
+    runRefreshTimer = window.setInterval(() => {
+        if (
+            state.token &&
+            state.selectedExperiment &&
+            !$("#experiments-view").hidden &&
+            !$("#experiment-detail").hidden
+        ) {
+            loadRuns();
+        }
+    }, 5000);
+}
+
+function setActiveView(view) {
+    stopRunRefresh();
+    const isOverview = view === "overview";
+    $("#overview-view").hidden = !isOverview;
+    $("#experiments-view").hidden = isOverview;
+
+    state.selectedExperiment = null;
+    state.editingExperimentId = null;
+    $("#experiment-list").hidden = false;
+    $("#experiment-detail").hidden = true;
+    $("#experiment-form-panel").hidden = true;
+
+    $("#page-title").textContent = isOverview ? "Overview" : "Experiments";
+
+    document.querySelectorAll("[data-view]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.view === view);
+    });
+}
+
+function updateAccount() {
+    const user = state.user;
+    if (!user) return;
+
+    $("#account-summary").textContent = user.email;
+    $("#role-indicator").textContent = user.role;
+    const canWrite = ["admin", "researcher"].includes(user.role);
+    $("#create-experiment-button").hidden = !canWrite;
+}
+
+function renderExperiments() {
+    const container = $("#experiment-list");
+    const recent = $("#recent-experiments");
+
+    if (!state.experiments.length) {
+        container.innerHTML = '<p class="empty-state">No experiments found.</p>';
+        recent.innerHTML = '<p class="empty-state">No recent experiments.</p>';
+        return;
+    }
+
+    const rows = state.experiments.map((experiment) => `
+        <tr>
+            <td>${escapeHtml(experiment.name)}</td>
+            <td>${escapeHtml(experiment.description || "—")}</td>
+            <td>${new Date(experiment.created_at).toLocaleDateString()}</td>
+            <td><button class="text-button" data-experiment-id="${escapeHtml(experiment.id)}">View</button></td>
+        </tr>
+    `).join("");
+
+    container.innerHTML = `
+        <div class="table-wrapper">
+            <table>
+                <thead><tr><th>Name</th><th>Description</th><th>Created</th><th></th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>
+    `;
+
+    recent.innerHTML = state.experiments.slice(0, 5).map((experiment) => `
+        <div class="recent-item">
+            <strong>${escapeHtml(experiment.name)}</strong>
+            <span>${new Date(experiment.created_at).toLocaleDateString()}</span>
+        </div>
+    `).join("");
+}
+
+async function loadExperiments() {
+    const experiments = await apiRequest("/api/v1/experiments?limit=100&offset=0");
+    state.experiments = experiments;
+    $("#experiment-count").textContent = experiments.length;
+    renderExperiments();
+    await loadRunMetrics();
+}
+
+async function loadRunMetrics() {
+    const results = await Promise.allSettled(
+        state.experiments.map((experiment) =>
+            apiRequest(`/api/v1/experiments/${encodeURIComponent(experiment.id)}/runs?limit=100&offset=0`)
+        )
+    );
+
+    const runs = results
+        .filter((result) => result.status === "fulfilled")
+        .flatMap((result) => result.value);
+
+    $("#run-count").textContent = runs.length;
+    $("#active-count").textContent = runs.filter(
+        (run) => ["pending", "running"].includes(run.status)
+    ).length;
+    $("#completed-count").textContent = runs.filter(
+        (run) => run.status === "completed"
+    ).length;
+}
+
+async function loadServiceHealth() {
+    const status = $("#service-health-status");
+    const button = $("#health-refresh-button");
+
+    status.textContent = "Checking service status…";
+    button.disabled = true;
+
+    try {
+        const response = await fetch("/api/v1/health", {
+            headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+            throw new Error(`Health check failed (${response.status}).`);
+        }
+
+        const result = await response.json();
+        if (result.status !== "ok") {
+            throw new Error("The API service reported an unhealthy status.");
+        }
+
+        status.textContent = `Operational · ${result.service || "API service"}`;
+        status.dataset.state = "success";
+    } catch (error) {
+        status.textContent = error.message || "API service status unavailable.";
+        status.dataset.state = "error";
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function loadWorkspace() {
+    await Promise.all([
+        loadExperiments().then(
+            () => setMessage("#experiment-message", ""),
+            (error) => setMessage("#experiment-message", error.message, true)
+        ),
+        loadServiceHealth(),
+    ]);
+}
+
+async function authenticate() {
+    const email = $("#login-form [name=email]").value.trim();
+    const password = $("#login-form [name=password]").value;
+    const button = $("#login-button");
+
+    button.disabled = true;
+    setMessage("#login-error", "");
+
+    try {
+        const result = await apiRequest("/api/v1/auth/token", {
+            method: "POST",
+            body: JSON.stringify({ email, password }),
+        });
+
+        state.token = result.access_token;
+        sessionStorage.setItem(TOKEN_KEY, state.token);
+        await restoreSession();
+    } catch (error) {
+        setMessage("#login-error", error.message, true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function restoreSession() {
+    if (!state.token) {
+        showLogin();
+        return;
+    }
+
+    try {
+        state.user = await apiRequest("/api/v1/auth/me");
+        updateAccount();
+        showWorkspace();
+        setActiveView("overview");
+        await loadWorkspace();
+    } catch (error) {
+        if (state.token) {
+            setMessage("#login-error", error.message, true);
+        }
+    }
+}
+
+function logout() {
+    stopRunRefresh();
+    state.token = null;
+    state.user = null;
+    state.experiments = [];
+    sessionStorage.removeItem(TOKEN_KEY);
+    showLogin();
+}
+
+function createExperiment() {
+    if (!state.user || !["admin", "researcher"].includes(state.user.role)) {
+        return;
+    }
+
+    state.editingExperimentId = null;
+    $("#experiment-form").reset();
+    $("#experiment-form-title").textContent = "New experiment";
+    $("#save-experiment-button").textContent = "Create experiment";
+    $("#experiment-form-panel").hidden = false;
+    $("#experiment-list").hidden = true;
+    $("#experiment-detail").hidden = true;
+    $("#experiment-name").focus();
+}
+
+function closeExperimentForm() {
+    const wasEditing = Boolean(state.editingExperimentId);
+    state.editingExperimentId = null;
+    $("#experiment-form-panel").hidden = true;
+
+    if (wasEditing && state.selectedExperiment) {
+        $("#experiment-detail").hidden = false;
+        $("#experiment-list").hidden = true;
+    } else {
+        $("#experiment-detail").hidden = true;
+        $("#experiment-list").hidden = false;
+    }
+}
+
+async function saveExperiment(event) {
+    event.preventDefault();
+
+    if (!state.user || !["admin", "researcher"].includes(state.user.role)) {
+        return;
+    }
+
+    const name = $("#experiment-name").value.trim();
+    const description = $("#experiment-description").value.trim();
+    if (!name) {
+        $("#experiment-name").focus();
+        return;
+    }
+
+    const editing = Boolean(state.editingExperimentId);
+    const existing = state.experiments.find(
+        (experiment) => experiment.id === state.editingExperimentId
+    );
+
+    const payload = {
+        name,
+        description: description || null,
+    };
+
+    if (editing) {
+        payload.configuration = existing?.configuration ?? {};
+    } else {
+        payload.configuration = {};
+    }
+
+    const button = $("#save-experiment-button");
+    button.disabled = true;
+
+    try {
+        await apiRequest(
+            editing
+                ? `/api/v1/experiments/${encodeURIComponent(state.editingExperimentId)}`
+                : "/api/v1/experiments",
+            {
+                method: editing ? "PATCH" : "POST",
+                body: JSON.stringify(payload),
+            }
+        );
+
+        const editedExperimentId = state.editingExperimentId;
+        state.editingExperimentId = null;
+        await loadWorkspace();
+        setActiveView("experiments");
+
+        if (editing) {
+            const updatedExperiment = state.experiments.find(
+                (experiment) => experiment.id === editedExperimentId
+            );
+            if (updatedExperiment) {
+                openExperiment(updatedExperiment);
+            }
+        }
+
+        setMessage(
+            "#experiment-message",
+            editing ? "Experiment updated." : "Experiment created."
+        );
+    } catch (error) {
+        setMessage("#experiment-message", error.message, true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function openExperiment(experiment) {
+    state.selectedExperiment = experiment;
+    state.runs = [];
+    $("#scientific-results-content").innerHTML =
+        '<p class="empty-state">Select a completed run to inspect its scientific results.</p>';
+    $("#comparison-results-content").innerHTML =
+        '<p class="empty-state">Complete at least two compatible runs to compare model performance.</p>';
+    $("#experiment-list").hidden = true;
+    $("#experiment-detail").hidden = false;
+    $("#detail-experiment-name").textContent = experiment.name;
+    $("#detail-experiment-description").textContent =
+        experiment.description || "No description provided.";
+    $("#page-title").textContent = "Experiment details";
+    startRunRefresh();
+    const canWrite = ["admin", "researcher"].includes(state.user?.role);
+    $("#run-form").hidden = !canWrite;
+    $("#edit-experiment-button").hidden = !canWrite;
+    loadRuns();
+}
+
+function renderRuns() {
+    const container = $("#run-list");
+
+    if (!state.runs.length) {
+        container.innerHTML = '<p class="empty-state">No evaluation runs found.</p>';
+        return;
+    }
+
+    const canCancel = ["admin", "researcher"].includes(state.user?.role);
+    container.innerHTML = `
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr><th>Model</th><th>Status</th><th>Attempts</th>
+                    <th>Created</th><th>Duration</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                    ${state.runs.map((run) => {
+                        const cancellable = ["pending", "running"].includes(run.status);
+                        const hasResults = run.status === "completed" && run.report;
+                        const actions = [
+                            hasResults
+                                ? `<button class="text-button" data-view-run-results="${escapeHtml(run.id)}" type="button">View results</button>`
+                                : "",
+                            canCancel && cancellable
+                                ? `<button class="text-button" data-cancel-run="${escapeHtml(run.id)}" type="button">Cancel</button>`
+                                : "",
+                        ].filter(Boolean).join(" ");
+
+                        return `
+                            <tr>
+                                <td>${escapeHtml(run.model_name)}</td>
+                                <td><span class="status status-${escapeHtml(run.status)}">${escapeHtml(run.status)}</span></td>
+                                <td>${escapeHtml(run.attempt_count)} / ${escapeHtml(run.max_attempts)}</td>
+                                <td>${new Date(run.created_at).toLocaleString()}</td>
+                                <td>${run.duration_seconds == null ? "—" : `${Number(run.duration_seconds).toFixed(2)}s`}</td>
+                                <td>${actions || "—"}</td>
+                            </tr>
+                        `;
+                    }).join("")}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+
+function renderScientificResults(run) {
+    const container = $("#scientific-results-content");
+    const report = run?.report;
+
+    if (!report || run.status !== "completed") {
+        container.innerHTML = '<p class="empty-state">No completed scientific report is available.</p>';
+        return;
+    }
+
+    const summary = report.summary || {};
+    const execution = report.execution || {};
+    const testResults = Array.isArray(report.test_results)
+        ? report.test_results
+        : [];
+    const providerErrors = Array.isArray(execution.provider_errors)
+        ? execution.provider_errors
+        : [];
+    const invalidResponses = testResults.filter(
+        (result) => result.actual === "InvalidModelResponse"
+    ).length;
+
+    const accuracy = Number(summary.score_percentage);
+    const total = Number(summary.total_tests) || 0;
+    const passed = Number(summary.passed) || 0;
+    const failed = Number(summary.failed) || 0;
+    const missing = Number(summary.missing_responses) || 0;
+    const duration = Number(execution.duration_seconds ?? run.duration_seconds);
+    const usage = execution.usage_totals || {};
+
+    const metrics = [
+        ["Accuracy", Number.isFinite(accuracy) ? `${accuracy.toFixed(2)}%` : "—"],
+        ["Passed cases", `${passed} / ${total}`],
+        ["Failed cases", String(failed)],
+        ["Missing responses", String(missing)],
+        ["Invalid responses", String(invalidResponses)],
+        ["Provider errors", String(providerErrors.length)],
+        ["Execution duration", Number.isFinite(duration) ? `${duration.toFixed(2)}s` : "—"],
+    ];
+
+    const usageEntries = Object.entries(usage).filter(
+        ([, value]) => typeof value === "number" && Number.isFinite(value)
+    );
+
+    container.innerHTML = `
+        <div class="results-grid">
+            ${metrics.map(([label, value]) => `
+                <article class="result-card">
+                    <span class="result-label">${escapeHtml(label)}</span>
+                    <strong class="result-value">${escapeHtml(value)}</strong>
+                </article>
+            `).join("")}
+        </div>
+        ${total > 0 ? `
+            <div class="results-note">
+                <p>Case outcomes: ${passed} passed, ${failed} failed out of ${total} total.</p>
+                <div class="result-bar" role="img" aria-label="${passed} of ${total} cases passed">
+                    <span class="result-bar-fill" style="width: ${Math.max(0, Math.min(100, passed / total * 100))}%"></span>
+                </div>
+            </div>
+        ` : ""}
+        ${usageEntries.length ? `
+            <h4>Token usage</h4>
+            <ul class="usage-list">
+                ${usageEntries.map(([label, value]) => `
+                    <li><span>${escapeHtml(label.replaceAll("_", " "))}</span>
+                    <strong>${escapeHtml(value)}</strong></li>
+                `).join("")}
+            </ul>
+        ` : ""}
+        <p class="muted results-note">
+            Accuracy and case outcomes are benchmark metrics. Duration and token usage are execution metrics.
+        </p>
+    `;
+}
+
+
+function renderComparison(result) {
+    const container = $("#comparison-results-content");
+    const models = result.model_comparison || [];
+    const persistence = result.persistence || {};
+
+    if (models.length < 2) {
+        container.innerHTML =
+            '<p class="empty-state">At least two compatible completed runs are required.</p>';
+        return;
+    }
+
+    const modelCards = models.map((model, index) => {
+        const accuracy = Math.max(
+            0,
+            Math.min(100, Number(model.accuracy_percentage) || 0)
+        );
+        const usage = Object.entries(model.usage_totals || {})
+            .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+            .map(([key, value]) =>
+                `<span>${escapeHtml(key.replaceAll("_", " "))}: ${escapeHtml(value)}</span>`
+            )
+            .join("");
+
+        return `
+            <article class="comparison-model">
+                <div class="comparison-model-heading">
+                    <div>
+                        <p class="eyebrow">RANK ${index + 1}</p>
+                        <h4>${escapeHtml(model.model_name)}</h4>
+                        <p class="muted">${escapeHtml(model.provider)} · ${escapeHtml(model.model_version || "Version unspecified")}</p>
+                    </div>
+                    <strong class="comparison-accuracy">${accuracy.toFixed(1)}%</strong>
+                </div>
+                <div class="result-bar" role="img" aria-label="Accuracy ${accuracy.toFixed(1)} percent">
+                    <div class="result-bar-fill" style="width: ${accuracy}%"></div>
+                </div>
+                <div class="comparison-metrics">
+                    <span>Passed: ${escapeHtml(model.passed)}</span>
+                    <span>Failed: ${escapeHtml(model.failed)}</span>
+                    <span>Incorrect: ${escapeHtml(model.incorrect_answers)}</span>
+                    <span>Invalid: ${escapeHtml(model.invalid_responses)}</span>
+                    <span>Missing: ${escapeHtml(model.missing_responses)}</span>
+                    <span>Provider failures: ${escapeHtml(model.provider_failures)}</span>
+                    <span>Duration: ${escapeHtml(Number(model.duration_seconds).toFixed(2))}s</span>
+                    <span>Successful generations: ${escapeHtml(model.successful_generations)}</span>
+                </div>
+                ${usage ? `<div class="usage-list">${usage}</div>` : ""}
+            </article>
+        `;
+    }).join("");
+
+    const excluded = Object.entries(persistence.excluded_by_status || {})
+        .map(([status, count]) => `${escapeHtml(status)}: ${escapeHtml(count)}`)
+        .join(" · ");
+
+    container.innerHTML = `
+        <div class="comparison-summary">
+            <p><strong>Dataset:</strong> ${escapeHtml(result.dataset?.name || "Unknown")}
+                · Version ${escapeHtml(result.dataset?.version || "Unknown")}
+                · ${escapeHtml(result.dataset?.total_cases ?? 0)} cases</p>
+            <p><strong>Prompt version:</strong> ${escapeHtml(result.prompt_version || "Unknown")}</p>
+            <p><strong>Completed runs:</strong> ${escapeHtml(persistence.completed_runs ?? models.length)}
+                · <strong>Excluded:</strong> ${escapeHtml(persistence.excluded_runs ?? 0)}
+                · <strong>Configurations:</strong> ${escapeHtml(persistence.distinct_model_configurations ?? models.length)}</p>
+            ${excluded ? `<p class="muted">Excluded by status: ${excluded}</p>` : ""}
+        </div>
+        <div class="comparison-model-list">${modelCards}</div>
+        <p class="results-note">${escapeHtml(result.comparison_notice || "Accuracy and operational metrics are reported separately.")}</p>
+    `;
+}
+
+async function loadComparison() {
+    const experiment = state.selectedExperiment;
+    if (!experiment) return;
+
+    const container = $("#comparison-results-content");
+    container.innerHTML = '<p class="muted">Comparing completed runs…</p>';
+
+    try {
+        const result = await apiRequest(
+            `/api/v1/experiments/${encodeURIComponent(experiment.id)}/comparison`
+        );
+        if (state.selectedExperiment?.id !== experiment.id) return;
+        renderComparison(result);
+    } catch (error) {
+        if (state.selectedExperiment?.id !== experiment.id) return;
+        container.innerHTML =
+            `<p class="message error" role="alert">${escapeHtml(error.message || "Comparison could not be loaded.")}</p>`;
+    }
+}
+
+async function loadRuns() {
+    const experiment = state.selectedExperiment;
+    if (!experiment) return;
+
+    try {
+        const runs = await apiRequest(
+            `/api/v1/experiments/${encodeURIComponent(experiment.id)}/runs?limit=100&offset=0`
+        );
+        if (state.selectedExperiment?.id !== experiment.id) return;
+        state.runs = runs;
+        renderRuns();
+        setMessage("#run-message", "");
+    } catch (error) {
+        setMessage("#run-message", error.message, true);
+    }
+}
+
+async function submitRun(event) {
+    event.preventDefault();
+    const experiment = state.selectedExperiment;
+    if (!experiment) return;
+
+    const form = $("#run-form");
+    const button = $("#submit-run-button");
+    const data = new FormData(form);
+    button.disabled = true;
+
+    try {
+        await apiRequest(
+            `/api/v1/experiments/${encodeURIComponent(experiment.id)}/runs`,
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    provider: String(data.get("provider")).trim(),
+                    model_name: String(data.get("model_name")).trim(),
+                    max_attempts: Number(data.get("max_attempts")),
+                    configuration_snapshot: {},
+                }),
+            }
+        );
+        setMessage("#run-message", "Evaluation run queued successfully.");
+        await loadRuns();
+        await loadRunMetrics();
+    } catch (error) {
+        setMessage("#run-message", error.message, true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function cancelRun(runId) {
+    const experiment = state.selectedExperiment;
+    if (!experiment) return;
+
+    try {
+        await apiRequest(
+            `/api/v1/experiments/${encodeURIComponent(experiment.id)}/runs/${encodeURIComponent(runId)}/cancel`,
+            { method: "POST" }
+        );
+        setMessage("#run-message", "Cancellation requested.");
+        await loadRuns();
+        await loadRunMetrics();
+    } catch (error) {
+        setMessage("#run-message", error.message, true);
+    }
+}
+
+$("#login-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    authenticate();
+});
+
+$("#logout-button").addEventListener("click", logout);
+$("#create-experiment-button").addEventListener("click", createExperiment);
+$("#experiment-form").addEventListener("submit", saveExperiment);
+$("#cancel-experiment-form").addEventListener("click", closeExperimentForm);
+$("#overview-refresh").addEventListener("click", loadWorkspace);
+$("#health-refresh-button").addEventListener("click", loadServiceHealth);
+
+$("#edit-experiment-button").addEventListener("click", () => {
+    const experiment = state.selectedExperiment;
+    if (!experiment || !["admin", "researcher"].includes(state.user?.role)) {
+        return;
+    }
+
+    state.editingExperimentId = experiment.id;
+    $("#experiment-name").value = experiment.name;
+    $("#experiment-description").value = experiment.description || "";
+    $("#experiment-form-title").textContent = "Edit experiment";
+    $("#save-experiment-button").textContent = "Save changes";
+    $("#experiment-detail").hidden = true;
+    $("#experiment-form-panel").hidden = false;
+    $("#experiment-name").focus();
+});
+
+document.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => setActiveView(button.dataset.view));
+});
+
+$("#experiment-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-experiment-id]");
+    if (!button) return;
+    const experiment = state.experiments.find(
+        (item) => item.id === button.dataset.experimentId
+    );
+    if (experiment) openExperiment(experiment);
+});
+
+restoreSession();
+
+$("#back-to-experiments").addEventListener("click", () => {
+    state.selectedExperiment = null;
+    $("#experiment-detail").hidden = true;
+    $("#experiment-list").hidden = false;
+    $("#page-title").textContent = "Experiments";
+});
+
+$("#run-form").addEventListener("submit", submitRun);
+$("#refresh-runs-button").addEventListener("click", loadRuns);
+$("#refresh-comparison-button").addEventListener("click", loadComparison);
+
+$("#run-list").addEventListener("click", (event) => {
+    const resultsButton = event.target.closest("[data-view-run-results]");
+    if (resultsButton) {
+        const run = state.runs.find(
+            (item) => item.id === resultsButton.dataset.viewRunResults
+        );
+        if (run) renderScientificResults(run);
+        return;
+    }
+
+    const cancelButton = event.target.closest("[data-cancel-run]");
+    if (cancelButton) cancelRun(cancelButton.dataset.cancelRun);
+});

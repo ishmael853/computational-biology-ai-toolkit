@@ -11,6 +11,7 @@ from bio_toolkit.api.schemas import (
     ExperimentRunResponse,
     ExperimentUpdateRequest,
 )
+from bio_toolkit.experiment_comparison import compare_persisted_experiment_runs
 from bio_toolkit.persistence.models import User
 from bio_toolkit.persistence.repository import ExperimentRepository
 
@@ -171,6 +172,27 @@ def list_experiment_runs(
 
     runs = repository.list_runs(experiment.id, limit=limit, offset=offset)
     return [ExperimentRunResponse.model_validate(run) for run in runs]
+
+
+@router.get("/{experiment_id}/comparison")
+def compare_experiment_runs(
+    experiment_id: UUID,
+    session: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    repository = ExperimentRepository(session)
+    experiment = repository.get_accessible_experiment(
+        experiment_id,
+        user.id,
+        is_admin=user.role == "admin",
+    )
+    if experiment is None:
+        raise HTTPException(status_code=404, detail="Experiment not found.")
+
+    try:
+        return compare_persisted_experiment_runs(session, experiment.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post(

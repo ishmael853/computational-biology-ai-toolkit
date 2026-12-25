@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -51,6 +52,77 @@ def api(session_factory, monkeypatch):
         return asyncio.run(make_request())
 
     return account, request
+
+
+def create_completed_comparison_run(
+    session_factory, experiment_id, model_name, passed=True
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        now = datetime.now(UTC) + timedelta(seconds=1)
+        run = repository.create_run(
+            experiment_id,
+            "ollama",
+            model_name,
+            dataset_name="protein-validation",
+            dataset_version="1",
+            prompt_version="gc-content-v2",
+        )
+        claimed = repository.claim_next_run(
+            f"worker-{model_name}", lease_seconds=60, now=now
+        )
+        assert claimed is not None
+
+        report = {
+            "evaluation_metadata": {
+                "provider": "ollama",
+                "model_name": model_name,
+                "dataset_name": "protein-validation",
+                "dataset_version": "1",
+                "prompt_version": "gc-content-v2",
+                "submitted_responses": 1,
+                "total_test_cases": 1,
+            },
+            "summary": {
+                "total_tests": 1,
+                "passed": int(passed),
+                "failed": int(not passed),
+                "missing_responses": 0,
+                "score_percentage": 100.0 if passed else 0.0,
+            },
+            "test_results": [
+                {
+                    "test_id": "DNA001",
+                    "test_name": "DNA classification",
+                    "description": "Classify a DNA sequence.",
+                    "category": "sequence-analysis",
+                    "difficulty": "easy",
+                    "expected": "coding",
+                    "actual": "coding" if passed else "noncoding",
+                    "passed": passed,
+                }
+            ],
+            "execution": {
+                "provider": "ollama",
+                "model_name": model_name,
+                "prompt_version": "gc-content-v2",
+                "duration_seconds": 1.0,
+                "cases_submitted": 1,
+                "dataset_cases": 1,
+                "successful_generations": 1,
+                "provider_errors": [],
+                "usage_totals": {},
+            },
+        }
+        repository.complete_claimed_run(
+            run.id,
+            f"worker-{model_name}",
+            report,
+            duration_seconds=1.0,
+            now=now + timedelta(seconds=1),
+        )
+        session.commit()
+        return run.id
 
 
 def test_researcher_creates_owned_experiment(api):
@@ -586,3 +658,82 @@ def test_repeated_api_cancellation_is_idempotent(api, session_factory):
     assert first.json()["status"] == "cancelled"
     assert second.json()["status"] == "cancelled"
     assert second.json()["cancel_requested_at"] == first.json()["cancel_requested_at"]
+
+
+def test_viewer_can_compare_completed_experiment_runs(api, session_factory):
+    account, request = api
+    account("comparison-owner@example.com", "researcher")
+    viewer_id = account("comparison-viewer@example.com", "viewer")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Comparison study", owner_id=viewer_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    create_completed_comparison_run(
+        session_factory, experiment.id, "model-a", passed=True
+    )
+    create_completed_comparison_run(
+        session_factory, experiment.id, "model-b", passed=False
+    )
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison",
+        viewer_id,
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["model_count"] == 2
+    assert result["model_comparison"][0]["model_name"] == "model-a"
+    assert result["model_comparison"][0]["accuracy_percentage"] == 100.0
+    assert result["model_comparison"][1]["accuracy_percentage"] == 0.0
+
+
+def test_researcher_cannot_compare_another_users_experiment(api, session_factory):
+    account, request = api
+    owner_id = account("comparison-owner-two@example.com", "researcher")
+    other_id = account("comparison-other@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Private comparison", owner_id=owner_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison",
+        other_id,
+    )
+
+    assert response.status_code == 404
+
+
+def test_comparison_requires_two_completed_runs(api, session_factory):
+    account, request = api
+    researcher_id = account("comparison-single@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Single run study", owner_id=researcher_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    create_completed_comparison_run(
+        session_factory, experiment.id, "model-a", passed=True
+    )
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison",
+        researcher_id,
+    )
+
+    assert response.status_code == 422
+    assert "two" in response.json()["detail"].lower()

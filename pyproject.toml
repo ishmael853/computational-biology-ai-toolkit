@@ -56,7 +56,7 @@ where = ["src"]
 include = ["bio_toolkit*"]
 
 [tool.setuptools.package-data]
-bio_toolkit = ["data/*.json"]
+bio_toolkit = ["data/*.json", "web/*.html", "web/*.css", "web/*.js"]
 
 [tool.ruff]
 line-length = 88

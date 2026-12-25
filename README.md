@@ -1,4 +1,3 @@
-
 # Computational Biology & AI Evaluation Toolkit
 
 [![CI](https://github.com/ishmael853/computational-biology-ai-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/ishmael853/computational-biology-ai-toolkit/actions/workflows/ci.yml)
@@ -7,7 +6,7 @@
 
 A Python-based computational biology and scientific AI evaluation platform for validating scientific computations, benchmarking AI-generated answers, comparing model performance, and assessing provider reliability.
 
-The toolkit combines deterministic scientific evaluation, structured benchmark reporting, provider-independent AI interfaces, repeatability analysis, and isolated execution of generated Python code.
+The toolkit combines deterministic scientific evaluation, structured benchmark reporting, AI provider integration, repeatability analysis, isolated code execution, persistent experiment tracking, and a browser-based interface backed by a REST API.
 
 ---
 
@@ -20,6 +19,9 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Environment Configuration](#environment-configuration)
+- [Web Interface and REST API](#web-interface-and-rest-api)
+- [Database and Experiment Persistence](#database-and-experiment-persistence)
+- [Background Worker](#background-worker)
 - [Python Public API](#python-public-api)
 - [Provider Readiness Diagnostics](#provider-readiness-diagnostics)
 - [Command-Line Interface](#command-line-interface)
@@ -31,6 +33,9 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Testing and Quality Assurance](#testing-and-quality-assurance)
 - [Continuous Integration](#continuous-integration)
 - [Development Roadmap](#development-roadmap)
+- [Limitations](#limitations)
+- [License](#license)
+- [Author](#author)
 
 ---
 
@@ -44,6 +49,8 @@ The project currently focuses on DNA GC-content calculation and scientific reaso
 
 Its architecture separates scientific evaluation from AI provider integration, allowing the evaluation workflow to remain independent of a particular model backend.
 
+The platform also provides persistent experiment management through a database-backed API and a browser-based interface.
+
 ### Project Objectives
 
 - Validate computational biology algorithms against reference results.
@@ -53,6 +60,9 @@ Its architecture separates scientific evaluation from AI provider integration, a
 - Track execution metadata and provider errors.
 - Check provider connectivity and model availability before benchmarking.
 - Execute generated Python code in a restricted environment.
+- Manage experiments and benchmark runs through a REST API.
+- Persist experiment configurations, execution metadata, and results.
+- Provide role-based access control for API resources.
 - Produce structured reports suitable for inspection and reproducibility.
 
 ---
@@ -70,67 +80,110 @@ Its architecture separates scientific evaluation from AI provider integration, a
 | Readiness diagnostics | Checks provider availability and requested model availability |
 | Execution metadata | Records provider, model, timing, and execution information |
 | Structured reporting | Produces machine-readable benchmark and evaluation results |
-| Secure execution | Runs candidate Python code in an isolated Docker environment |
+| Experiment persistence | Stores experiment configurations and execution records |
+| REST API | Exposes authentication, experiment, run, and comparison operations |
+| Role-based access control | Applies administrator, researcher, and viewer permissions |
+| Browser interface | Provides an interface for managing and inspecting experiments |
+| Background processing | Supports worker-based experiment run processing |
+| Secure execution | Runs candidate Python code in a restricted Docker environment |
 | Automated testing | Uses pytest, coverage, Ruff, and MyPy |
 
 ---
 
 ## Architecture
 
-The toolkit uses a modular architecture with separate components for scientific evaluation, AI integration, execution, reporting, and command-line operations.
+The toolkit uses a modular architecture with separate components for scientific evaluation, AI integration, execution, reporting, persistence, and application interfaces.
 
 ```text
-                 ┌─────────────────────────────┐
-                 │       CLI / Public API      │
-                 └──────────────┬──────────────┘
-                                │
-             ┌──────────────────┼──────────────────┐
-             │                  │                  │
-             ▼                  ▼                  ▼
-    Scientific Evaluation   AI Benchmarking   Provider Diagnostics
-             │                  │                  │
-             ▼                  ▼                  ▼
-      Reference Dataset    Provider Factory   Readiness Interface
-             │                  │                  │
-             ▼                  ▼                  ▼
-      Scientific Tests     AI Provider       Ollama Readiness
-             │                  │                  │
-             ▼                  ▼                  ▼
-       Validation         Model Responses    Service / Model Status
-             │                  │
-             └──────────────────┼──────────────────┘
-                                │
-                                ▼
-                      Structured Reports
-                                │
-                                ▼
-                     Comparison / Analysis
-                                │
-                                ▼
-                      Repeatability Reports
+                         Web Browser
+                              |
+                              v
+                       FastAPI Application
+                              |
+              +---------------+----------------+
+              |               |                |
+              v               v                v
+         Authentication   Experiment API    Health API
+              |               |
+              |               v
+              |        Access Control
+              |               |
+              +---------------+
+                              |
+                              v
+                      Persistence Layer
+                              |
+                              v
+                         Database
+                              |
+              +---------------+----------------+
+              |                                |
+              v                                v
+       Experiment Worker              CLI / Public API
+              |                                |
+              +---------------+----------------+
+                              |
+              +---------------+----------------+
+              |               |                |
+              v               v                v
+      Scientific Evaluation  AI Benchmarking  Provider Diagnostics
+              |               |                |
+              v               v                v
+       Reference Dataset  Provider Factory  Readiness Interface
+              |               |                |
+              v               v                v
+       Validation        Model Responses    Service / Model Status
+              |               |
+              +---------------+
+                      |
+                      v
+               Structured Reports
+                      |
+             +--------+---------+
+             |                  |
+             v                  v
+       Model Comparison   Repeatability Analysis
 ```
 
 ### Architectural Principles
 
-1. **Separation of concerns:** Scientific evaluation, AI integration, and execution are maintained as separate responsibilities.
+1. **Separation of concerns:** Scientific evaluation, AI integration, persistence, and execution are maintained as separate responsibilities.
 2. **Provider abstraction:** Benchmark code uses a standardized provider interface.
 3. **Reproducibility:** Dataset versions, model identities, execution metadata, and benchmark results are recorded.
-4. **Validation:** Inputs and benchmark reports are checked before analysis.
-5. **Security:** AI-generated code is executed in a restricted Docker environment.
-6. **Testability:** External services are isolated from deterministic automated tests wherever possible.
+4. **Validation:** Inputs, API requests, and benchmark reports are validated before processing.
+5. **Security:** API resources are protected by authentication and role-based authorization. AI-generated code is executed in a restricted Docker environment.
+6. **Persistence:** Experiments and execution records are stored using a database-backed repository layer.
+7. **Testability:** External services are isolated from deterministic automated tests wherever possible.
 
 ---
 
 ## Project Structure
 
-The main source and test organization is:
+The following is a simplified view of the repository's main organization:
 
 ```text
 computational-biology-ai-toolkit/
 │
 ├── src/
 │   └── bio_toolkit/
-│       ├── __init__.py
+│       ├── api/
+│       │   ├── app.py
+│       │   ├── auth.py
+│       │   ├── dependencies.py
+│       │   ├── experiments.py
+│       │   ├── schemas.py
+│       │   └── users.py
+│       │
+│       ├── web/
+│       │   ├── index.html
+│       │   ├── app.css
+│       │   └── app.js
+│       │
+│       ├── persistence/
+│       │   ├── models.py
+│       │   ├── repository.py
+│       │   └── ...
+│       │
 │       ├── config.py
 │       ├── logging_config.py
 │       ├── benchmark_dataset.py
@@ -155,18 +208,25 @@ computational-biology-ai-toolkit/
 │       └── cli.py
 │
 ├── tests/
+│   ├── test_api.py
+│   ├── test_api_experiments.py
+│   ├── test_persistence_repository.py
+│   ├── test_persistence_postgresql.py
 │   ├── test_ai_benchmark_runner.py
 │   ├── test_ai_model_comparison.py
 │   ├── test_ai_benchmark_repeatability.py
 │   ├── test_benchmark_integrity.py
 │   ├── test_cli.py
-│   ├── test_ollama_adapter.py
-│   ├── test_ollama_readiness.py
-│   ├── test_provider_factory.py
 │   └── ...
+│
+├── alembic/
+│   └── versions/
 │
 ├── data/
 │   └── evaluation_dataset.json
+│
+├── docs/
+│   └── ...
 │
 ├── .github/
 │   └── workflows/
@@ -175,12 +235,13 @@ computational-biology-ai-toolkit/
 ├── .env.example
 ├── .gitignore
 ├── Dockerfile
+├── alembic.ini
 ├── pyproject.toml
 ├── README.md
 └── ...
 ```
 
-The structure above highlights the main architecture. Additional modules, test files, reports, and visualization scripts are maintained in the repository.
+The structure above highlights the main architecture. Additional modules, migrations, tests, reports, and documentation are maintained in the repository.
 
 ---
 
@@ -191,8 +252,11 @@ The structure above highlights the main architecture. Additional modules, test f
 - Git
 - Docker Desktop or Docker Engine for sandbox execution
 - Ollama for local AI model benchmarking
+- PostgreSQL for production database deployments
 
 The scientific evaluation and deterministic automated tests do not require a running AI model.
+
+The web interface and REST API require the API dependencies. The `api` extra includes the persistence dependencies required for database-backed experiment management. Install the separate `persistence` extra when database support is needed without the API.
 
 ---
 
@@ -225,8 +289,10 @@ python -m pip install --upgrade pip
 
 ### 5. Install the project
 
+Install the development and API dependencies:
+
 ```powershell
-pip install -e ".[dev]"
+pip install -e ".[dev,api]"
 ```
 
 ### Optional persistence support
@@ -255,7 +321,7 @@ Create a local configuration file from the example:
 Copy-Item .env.example .env
 ```
 
-Example configuration:
+### Example development configuration
 
 ```dotenv
 APP_ENV=development
@@ -269,6 +335,36 @@ OLLAMA_TIMEOUT=120
 LOG_LEVEL=INFO
 ```
 
+### API and database configuration
+
+The API uses a JWT signing secret. Database-backed application deployments also require an appropriate database connection string.
+
+Example configuration for a production-style PostgreSQL deployment:
+
+```dotenv
+APP_ENV=production
+
+AI_PROVIDER=ollama
+
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=qwen2.5:1.5b
+OLLAMA_TIMEOUT=120
+
+LOG_LEVEL=INFO
+
+DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/bio_toolkit
+
+JWT_SECRET_KEY=replace-with-a-random-secret-at-least-32-bytes-long
+```
+
+Generate a suitable secret rather than using the example value:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Keep the generated secret private. Do not commit `.env` or production credentials to version control.
+
 ### Configuration Variables
 
 | Variable | Purpose |
@@ -279,8 +375,247 @@ LOG_LEVEL=INFO
 | `OLLAMA_MODEL` | Default model used for AI evaluation |
 | `OLLAMA_TIMEOUT` | Request timeout |
 | `LOG_LEVEL` | Application logging level |
+| `DATABASE_URL` | Database connection string |
+| `JWT_SECRET_KEY` | Secret used to sign API access tokens |
 
-Keep `.env` out of version control. Use `.env.example` to document configuration without exposing local credentials or environment-specific values.
+The JWT signing secret must contain at least 32 bytes.
+
+Use `.env.example` to document configuration without exposing local credentials or environment-specific values.
+
+---
+
+## Web Interface and REST API
+
+The toolkit includes a browser-based interface served directly by the FastAPI application.
+
+The interface provides access to experiment management and scientific evaluation workflows without requiring a separate frontend development server.
+
+### Start the application
+
+With the project and API dependencies installed and the environment configured, start the application using:
+
+```powershell
+uvicorn bio_toolkit.api.app:app --host 127.0.0.1 --port 8000
+```
+
+Open the following addresses:
+
+| Resource | URL |
+|---|---|
+| Web interface | http://127.0.0.1:8000/ |
+| Interactive API documentation | http://127.0.0.1:8000/docs |
+| API health check | http://127.0.0.1:8000/api/v1/health |
+
+The web interface is served by the application and its static assets are packaged with the Python distribution.
+
+### Web interface capabilities
+
+The browser interface supports:
+
+- User authentication.
+- Viewing the authenticated user's account information.
+- Listing accessible experiments.
+- Creating experiments.
+- Inspecting experiment details.
+- Editing experiment information and configuration.
+- Viewing experiment runs.
+- Monitoring run status.
+- Cancelling eligible runs.
+- Inspecting scientific benchmark results.
+- Comparing completed experiment results.
+
+Access to experiments and operations is governed by the API's authentication and authorization rules.
+
+### REST API
+
+The API is versioned under:
+
+```text
+/api/v1/
+```
+
+Principal endpoints include:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/health` | Application health check |
+| `POST` | `/api/v1/auth/token` | Authenticate and obtain an access token |
+| `GET` | `/api/v1/auth/me` | Retrieve the authenticated user's information |
+| `GET` | `/api/v1/experiments` | List accessible experiments |
+| `POST` | `/api/v1/experiments` | Create an experiment |
+| `GET` | `/api/v1/experiments/{experiment_id}` | Retrieve an experiment |
+| `PATCH` | `/api/v1/experiments/{experiment_id}` | Update an experiment |
+| `POST` | `/api/v1/experiments/{experiment_id}/runs` | Create an experiment run |
+| `GET` | `/api/v1/experiments/{experiment_id}/runs` | List experiment runs |
+| `GET` | `/api/v1/experiments/{experiment_id}/comparison` | Compare completed experiment runs |
+
+See the interactive API documentation at `/docs` for request schemas, response formats, and available operations.
+
+### Authentication
+
+The API uses JSON Web Tokens (JWT) for authentication.
+
+Obtain an access token through:
+
+```text
+POST /api/v1/auth/token
+```
+
+The authentication endpoint accepts user credentials and returns an access token when authentication succeeds.
+
+Protected endpoints require the token in the HTTP authorization header:
+
+```text
+Authorization: Bearer <access-token>
+```
+
+The default access-token lifetime is 15 minutes.
+
+### User roles and permissions
+
+The API defines three application roles:
+
+| Role | General permissions |
+|---|---|
+| `admin` | Administrative access and access to all experiments |
+| `researcher` | Create and manage permitted experiments and runs |
+| `viewer` | Read-only access to permitted resources |
+
+Researchers are scoped to experiments they own. Administrators have broader access, including legacy experiments without an assigned owner.
+
+Authorization is enforced by the API. Client-side interface restrictions do not replace server-side access checks.
+
+### Create an administrator account
+
+The project provides a command-line utility for creating an administrator:
+
+```powershell
+bio-benchmark-create-admin
+```
+
+The command prompts for the administrator's email address and password, then requests password confirmation.
+
+Use a unique email address. The command does not create a duplicate account when the email is already registered.
+
+---
+
+## Database and Experiment Persistence
+
+The toolkit includes a persistence layer for storing experiments and their execution records.
+
+The persistence architecture uses SQLAlchemy and Alembic for database access, ORM models, and schema migrations.
+
+### Supported database configuration
+
+| Environment | Database |
+|---|---|
+| Development and testing | SQLite |
+| Production | PostgreSQL |
+
+The default development database is:
+
+```text
+sqlite:///./bio_toolkit.db
+```
+
+Production deployments should use an explicitly configured PostgreSQL connection string.
+
+Example:
+
+```text
+postgresql+psycopg://username:password@localhost:5432/bio_toolkit
+```
+
+### Database migrations
+
+Apply available migrations:
+
+```powershell
+alembic upgrade head
+```
+
+Check whether model definitions and migration state are synchronized:
+
+```powershell
+alembic check
+```
+
+Database migrations should be applied before starting a deployment that uses a newly updated schema.
+
+### Persistent experiment records
+
+Experiment records contain information such as:
+
+- Experiment identity.
+- Experiment name and description.
+- Configuration.
+- Ownership information.
+- Creation and update metadata.
+
+Experiment run records track execution information, including:
+
+- Run identity.
+- Associated experiment.
+- Execution status.
+- Execution metadata.
+- Benchmark report data.
+- Failure or recovery information.
+
+Run statuses include:
+
+- `pending`
+- `running`
+- `completed`
+- `failed`
+- `cancelled`
+
+Completed reports are protected against modification through the persistence layer.
+
+### Ownership and access control
+
+Experiments can be associated with user accounts.
+
+The API assigns ownership based on the authenticated user rather than trusting a client-supplied owner identifier.
+
+Repository-level and API-level access controls help ensure that users can access only the resources permitted by their roles.
+
+### Database operational considerations
+
+- Back up production databases regularly.
+- Apply migrations as part of controlled deployment procedures.
+- Restrict database credentials to the application and authorized operators.
+- Use PostgreSQL for production deployments.
+- Keep database connection strings and passwords out of source control.
+
+---
+
+## Background Worker
+
+The toolkit includes a command-line worker for processing experiment runs outside the web request lifecycle.
+
+Start the worker using:
+
+```powershell
+bio-benchmark worker
+```
+
+Inspect worker options:
+
+```powershell
+bio-benchmark worker --help
+```
+
+For a single processing cycle:
+
+```powershell
+bio-benchmark worker --once
+```
+
+The worker processes eligible experiment runs using the persistence layer and records their execution outcomes.
+
+Running the API and worker as separate processes allows the web application to handle client requests while background execution is handled independently.
+
+For deployments that require continuous processing, run the worker as a separate managed process and configure appropriate process supervision and logging.
 
 ---
 
@@ -398,6 +733,12 @@ It checks whether the configured model is listed among the installed models.
 
 The project provides the `bio-benchmark` command-line interface.
 
+### Inspect available commands
+
+```powershell
+bio-benchmark --help
+```
+
 ### Check provider health
 
 ```powershell
@@ -450,10 +791,53 @@ bio-benchmark repeatability --help
 
 Use the command help to inspect the supported repeatability arguments and report options.
 
-### Inspect command options
+### Inspect experiments
 
 ```powershell
-bio-benchmark --help
+bio-benchmark experiments
+```
+
+The experiments command supports pagination and JSON output:
+
+```powershell
+bio-benchmark experiments --limit 10 --offset 0
+bio-benchmark experiments --json
+```
+
+### Inspect experiment runs
+
+```powershell
+bio-benchmark runs --experiment-id <experiment-id>
+```
+
+### Compare experiment results
+
+```powershell
+bio-benchmark compare --experiment-id <experiment-id>
+```
+
+The comparison command can also write a report to a specified path:
+
+```powershell
+bio-benchmark compare --experiment-id <experiment-id> --output comparison-report.json
+```
+
+### Run the background worker
+
+```powershell
+bio-benchmark worker
+```
+
+Process one worker cycle:
+
+```powershell
+bio-benchmark worker --once
+```
+
+Inspect worker options:
+
+```powershell
+bio-benchmark worker --help
 ```
 
 ---
@@ -630,7 +1014,7 @@ Docker must be available for sandbox execution.
 
 ## Testing and Quality Assurance
 
-The project uses automated tests to verify scientific evaluation, provider integration, reporting, and command-line behavior.
+The project uses automated tests to verify scientific evaluation, provider integration, persistence, API behavior, reporting, and command-line operations.
 
 ### Run the test suite
 
@@ -644,22 +1028,44 @@ python -m pytest
 python -m pytest --cov=bio_toolkit --cov-report=term-missing
 ```
 
+### Run API tests
+
+```powershell
+python -m pytest tests/test_api.py tests/test_api_experiments.py -q
+```
+
+### Run persistence tests
+
+```powershell
+python -m pytest tests/test_persistence_repository.py -q
+```
+
+### Run PostgreSQL integration tests
+
+Configure `TEST_POSTGRESQL_URL` with a dedicated test database before running:
+
+```powershell
+python -m pytest tests/test_persistence_postgresql.py -q
+```
+
+Use a separate test database. Do not point integration tests at a production database.
+
 ### Run focused readiness tests
 
 ```powershell
-python -m pytest tests\test_ollama_readiness.py -q
+python -m pytest tests/test_ollama_readiness.py -q
 ```
 
 ### Run provider tests
 
 ```powershell
-python -m pytest tests\test_provider_factory.py tests\test_ollama_adapter.py -q
+python -m pytest tests/test_provider_factory.py tests/test_ollama_adapter.py -q
 ```
 
 ### Run CLI tests
 
 ```powershell
-python -m pytest tests\test_cli.py -q
+python -m pytest tests/test_cli.py -q
 ```
 
 ### Format check
@@ -677,7 +1083,13 @@ ruff check .
 ### Static type checking
 
 ```powershell
-mypy src\bio_toolkit
+mypy src
+```
+
+### Check migration consistency
+
+```powershell
+alembic check
 ```
 
 The test suite includes deterministic tests for provider readiness, including available services, missing models, malformed responses, timeouts, and connection failures.
@@ -702,6 +1114,7 @@ The CI pipeline includes:
 - Coverage threshold enforcement
 - Dataset integrity verification
 - Package and wheel validation
+- PostgreSQL-backed integration testing
 
 Workflow:
 
@@ -720,8 +1133,9 @@ Potential future improvements include:
 - Richer benchmark visualization.
 - More extensive scientific validation scenarios.
 - Additional security and execution monitoring.
+- Expanded operational monitoring for background workers.
 
-Provider readiness diagnostics, AI model comparison, and repeated benchmark analysis are implemented capabilities and are not listed as outstanding roadmap items.
+Provider readiness diagnostics, AI model comparison, repeated benchmark analysis, persistent experiment management, the REST API, and the browser interface are implemented capabilities and are not listed as outstanding roadmap items.
 
 ---
 
@@ -732,6 +1146,9 @@ Provider readiness diagnostics, AI model comparison, and repeated benchmark anal
 - Provider readiness confirms connectivity and model availability, not scientific correctness.
 - Local AI benchmarking requires the configured provider service to be running.
 - Docker is required for isolated candidate-code execution.
+- Sandbox configuration does not by itself establish that every deployment environment has been independently security-audited.
+- Background execution requires a running worker process.
+- Production deployments require appropriate database operations, secret management, backups, and process supervision.
 - Benchmark results should be interpreted in the context of dataset coverage and repeated observations.
 
 ---

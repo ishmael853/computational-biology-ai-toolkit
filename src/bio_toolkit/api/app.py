@@ -1,8 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
@@ -56,7 +59,17 @@ def create_app(
             "service": "computational-biology-ai-toolkit",
         }
 
+    web_dir = Path(__file__).resolve().parent.parent / "web"
+    app.mount("/static", StaticFiles(directory=web_dir), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def web_interface() -> FileResponse:
+        return FileResponse(web_dir / "index.html")
+
     app.include_router(auth_router)
     app.include_router(experiments_router)
 
     return app
+
+
+app = create_app()
