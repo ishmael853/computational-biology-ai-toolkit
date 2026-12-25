@@ -1,5 +1,5 @@
 import pytest
-
+from Bio.Seq import Seq
 from bio_toolkit.sequence_analyzer import analyze_sequence
 
 
@@ -108,3 +108,115 @@ def test_non_string_sequence_is_rejected(sequence):
 def test_invalid_sequence_id_is_rejected(sequence_id):
     with pytest.raises(ValueError, match="sequence_id must be a non-empty string"):
         analyze_sequence(sequence_id, "ATGC")
+
+from bio_toolkit.sequence_analyzer import (
+    calculate_nucleotide_composition,
+    calculate_nucleotide_frequencies,
+    reverse_complement,
+)
+
+
+def test_nucleotide_composition():
+    result = calculate_nucleotide_composition("AAGGTTCC")
+    assert result == {"A": 2.0, "T": 2.0, "G": 2.0, "C": 2.0}
+
+
+def test_nucleotide_composition_with_ambiguity():
+    result = calculate_nucleotide_composition("AR")
+    assert result == {"A": 1.5, "T": 0.0, "G": 0.5, "C": 0.0}
+
+
+def test_nucleotide_frequencies():
+    result = calculate_nucleotide_frequencies("AAGGTTCC")
+    assert result == {"A": 25.0, "T": 25.0, "G": 25.0, "C": 25.0}
+
+
+def test_nucleotide_frequencies_with_ambiguity():
+    result = calculate_nucleotide_frequencies("AR")
+    assert result == {"A": 75.0, "T": 0.0, "G": 25.0, "C": 0.0}
+
+
+def test_nucleotide_frequencies_sum_to_100():
+    result = calculate_nucleotide_frequencies("ATGCRYN")
+    assert sum(result.values()) == pytest.approx(100.0)
+
+
+def test_reverse_complement():
+    assert reverse_complement("ATGC") == "GCAT"
+
+
+@pytest.mark.parametrize(
+    ("sequence", "expected"),
+    [
+        ("R", "Y"),
+        ("Y", "R"),
+        ("S", "S"),
+        ("W", "W"),
+        ("K", "M"),
+        ("M", "K"),
+        ("B", "V"),
+        ("D", "H"),
+        ("H", "D"),
+        ("V", "B"),
+        ("N", "N"),
+    ],
+)
+def test_iupac_reverse_complement(sequence, expected):
+    assert reverse_complement(sequence) == expected
+
+
+def test_reverse_complement_lowercase():
+    assert reverse_complement("atgc") == "GCAT"
+
+
+def test_reverse_complement_is_involutive():
+    sequence = "ATGCRYSWKMBDHVN"
+    assert reverse_complement(reverse_complement(sequence)) == sequence
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        calculate_nucleotide_composition,
+        calculate_nucleotide_frequencies,
+        reverse_complement,
+    ],
+)
+def test_new_analysis_functions_reject_empty_sequences(function):
+    with pytest.raises(ValueError, match="cannot be empty"):
+        function("")
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        calculate_nucleotide_composition,
+        calculate_nucleotide_frequencies,
+        reverse_complement,
+    ],
+)
+def test_new_analysis_functions_reject_invalid_symbols(function):
+    with pytest.raises(ValueError, match="Invalid DNA characters"):
+        function("ATGX")
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        calculate_nucleotide_composition,
+        calculate_nucleotide_frequencies,
+        reverse_complement,
+    ],
+)
+def test_new_analysis_functions_reject_invalid_types(function):
+    with pytest.raises(TypeError, match="sequence must be"):
+        function(123)
+
+
+def test_nucleotide_composition_accepts_biopython_seq():
+    result = calculate_nucleotide_composition(Seq("ATGC"))
+    assert result == {"A": 1.0, "T": 1.0, "G": 1.0, "C": 1.0}
+
+
+def test_reverse_complement_accepts_biopython_seq():
+    assert reverse_complement(Seq("ATGC")) == "GCAT"

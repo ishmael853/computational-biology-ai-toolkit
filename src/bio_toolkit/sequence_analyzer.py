@@ -91,3 +91,69 @@ def analyze_fasta(file_path):
         raise ValueError("No FASTA sequences found.")
 
     return results
+
+
+def calculate_nucleotide_composition(sequence):
+    """Calculate expected A, T, G and C counts, including IUPAC ambiguity."""
+    if not isinstance(sequence, (str, Seq)):
+        raise TypeError("sequence must be a string or Bio.Seq.Seq object.")
+
+    sequence = str(sequence).upper().strip()
+
+    if not sequence:
+        raise ValueError("DNA sequence cannot be empty.")
+
+    invalid = set(sequence) - VALID_DNA_SYMBOLS
+    if invalid:
+        raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
+
+    composition = {"A": 0.0, "T": 0.0, "G": 0.0, "C": 0.0}
+
+    nucleotide_sets = {
+        "A": "A", "T": "T", "G": "G", "C": "C",
+        "R": "AG", "Y": "CT", "S": "GC", "W": "AT",
+        "K": "GT", "M": "AC", "B": "CGT", "D": "AGT",
+        "H": "ACT", "V": "ACG", "N": "ATGC",
+    }
+
+    for symbol in sequence:
+        represented = nucleotide_sets[symbol]
+        contribution = 1.0 / len(represented)
+
+        for nucleotide in represented:
+            composition[nucleotide] += contribution
+
+    return {base: round(count, 10) for base, count in composition.items()}
+
+
+def calculate_nucleotide_frequencies(sequence):
+    """Calculate expected A, T, G and C percentages."""
+    composition = calculate_nucleotide_composition(sequence)
+    length = len(str(sequence).strip())
+
+    return {
+        base: round(count / length * 100, 2)
+        for base, count in composition.items()
+    }
+
+
+def reverse_complement(sequence):
+    """Return the reverse complement of a DNA sequence using IUPAC codes."""
+    if not isinstance(sequence, (str, Seq)):
+        raise TypeError("sequence must be a string or Bio.Seq.Seq object.")
+
+    sequence = str(sequence).upper().strip()
+
+    if not sequence:
+        raise ValueError("DNA sequence cannot be empty.")
+
+    invalid = set(sequence) - VALID_DNA_SYMBOLS
+    if invalid:
+        raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
+
+    complement = str.maketrans(
+        "ATGCRYSWKMBDHVN",
+        "TACGYRSWMKVHDBN",
+    )
+
+    return sequence.translate(complement)[::-1]
