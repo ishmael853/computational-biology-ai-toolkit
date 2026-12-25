@@ -17,8 +17,17 @@ from bio_toolkit.provider_interface import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
+SUPPORTED_PROMPT_VERSIONS = ("gc-content-v2", "gc-content-v3")
 SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
 USAGE_METRICS = ("prompt_eval_count", "eval_count")
+
+GC_CONTRIBUTION_TABLE = """
+A=0, T=0, G=1, C=1,
+R=0.5, Y=0.5, K=0.5, M=0.5,
+S=1, W=0, B=2/3, V=2/3,
+D=1/3, H=1/3, N=0.5.
+"""
+
 
 GC_CONTRIBUTIONS = """
 Use these GC contributions for each nucleotide:
@@ -37,8 +46,14 @@ Internal whitespace is unsupported.
 """
 
 
-def build_gc_prompt(case: dict[str, Any]) -> str:
-    """Build a benchmark prompt without revealing expected results."""
+def build_gc_prompt(
+    case: dict[str, Any],
+    prompt_version: str = DEFAULT_PROMPT_VERSION,
+) -> str:
+    """Build a versioned benchmark prompt without revealing expected results."""
+
+    if prompt_version not in SUPPORTED_PROMPT_VERSIONS:
+        raise ValueError(f"Unsupported prompt_version: {prompt_version}")
 
     sequence = case.get("sequence")
 
@@ -47,7 +62,8 @@ def build_gc_prompt(case: dict[str, Any]) -> str:
 
     sequence_json = json.dumps(sequence)
 
-    return f"""
+    if prompt_version == "gc-content-v2":
+        return f"""
 You are completing a scientific DNA sequence analysis task.
 
 Task:
@@ -74,6 +90,25 @@ Response format:
 - For a valid sequence, return one key named "answer", containing a JSON number.
 - For an invalid sequence, return one key named "error_type", containing "ValueError".
 - Do not include explanations, Markdown, examples, or additional fields.
+""".strip()
+
+    return f"""
+Calculate the GC content percentage of this DNA sequence.
+
+Nucleotide GC contributions:
+{GC_CONTRIBUTION_TABLE}
+
+Sequence:
+{sequence_json}
+
+For each character, use its corresponding contribution.
+Add all contributions, divide by the number of characters,
+and multiply by 100. Round to two decimal places.
+
+Return exactly one JSON object:
+{{"answer": calculated_number}}
+
+Do not include explanations or Markdown.
 """.strip()
 
 
@@ -131,8 +166,14 @@ def run_ai_benchmark(
     if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
         raise ValueError("timeout must be a positive integer.")
 
-    if not isinstance(prompt_version, str) or not prompt_version.strip():
-        raise ValueError("prompt_version must be a non-empty string.")
+    if (
+        not isinstance(prompt_version, str)
+        or prompt_version not in SUPPORTED_PROMPT_VERSIONS
+    ):
+        raise ValueError(
+            f"Unsupported prompt_version. Supported versions: "
+            f"{', '.join(SUPPORTED_PROMPT_VERSIONS)}."
+        )
 
     if progress_callback is not None and not callable(progress_callback):
         raise TypeError("progress_callback must be callable or None.")
@@ -163,7 +204,7 @@ def run_ai_benchmark(
             progress_callback(completed_cases, len(dataset))
 
         case_id = case["id"]
-        prompt = build_gc_prompt(case)
+        prompt = build_gc_prompt(case, prompt_version)
 
         try:
             generated = provider.generate(

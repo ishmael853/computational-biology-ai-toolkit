@@ -384,3 +384,32 @@ def test_generic_runner_rejects_non_callable_progress_callback():
             model_name="test-model",
             progress_callback="invalid",
         )
+
+
+def test_build_gc_prompt_v2_preserves_original_instructions():
+    prompt = build_gc_prompt({"sequence": "ATGC"}, "gc-content-v2")
+    assert "Calculate the GC content percentage" in prompt
+    assert "Look up the GC contribution of each nucleotide" in prompt
+    assert "CALCULATION EXAMPLE" not in prompt
+
+
+def test_build_gc_prompt_v3_uses_calculation_only_instructions():
+    prompt = build_gc_prompt({"sequence": "ATGC"}, "gc-content-v3")
+
+    assert "Calculate the GC content percentage" in prompt
+    assert "A=0, T=0, G=1, C=1" in prompt
+    assert "Add all contributions, divide by the number of characters" in prompt
+    assert '"ATGC"' in prompt
+    assert '"answer": calculated_number' in prompt
+    assert "ValueError" not in prompt
+    assert "unsupported characters" not in prompt.lower()
+    assert "internal whitespace" not in prompt.lower()
+    assert "empty sequence" not in prompt.lower()
+    assert "CALCULATION EXAMPLE" not in prompt
+
+
+def test_build_gc_prompt_rejects_unsupported_prompt_version():
+    import pytest
+
+    with pytest.raises(ValueError, match="Unsupported prompt_version"):
+        build_gc_prompt({"sequence": "ATGC"}, "gc-content-v4")
