@@ -408,8 +408,36 @@ def test_build_gc_prompt_v3_uses_calculation_only_instructions():
     assert "CALCULATION EXAMPLE" not in prompt
 
 
+def test_build_gc_prompt_v4_numbers_sequence_positions():
+    prompt = build_gc_prompt({"sequence": "GGGCCC"}, "gc-content-v4")
+
+    assert "1: G" in prompt
+    assert "2: G" in prompt
+    assert "3: G" in prompt
+    assert "4: C" in prompt
+    assert "5: C" in prompt
+    assert "6: C" in prompt
+    assert "Original sequence:" in prompt
+    assert "GC CONTRIBUTIONS" not in prompt
+    assert '"answer": calculated_number' in prompt
+
+
+@pytest.mark.parametrize(
+    ("sequence", "expected_fragment"),
+    [
+        ("  atgc  ", "1: A"),
+        ("AT GC", "[SPACE]"),
+        ("", "(no characters)"),
+    ],
+)
+def test_build_gc_prompt_v4_preserves_sequence_edge_cases(sequence, expected_fragment):
+    prompt = build_gc_prompt({"sequence": sequence}, "gc-content-v4")
+
+    assert expected_fragment in prompt
+
+
 def test_build_gc_prompt_rejects_unsupported_prompt_version():
     import pytest
 
     with pytest.raises(ValueError, match="Unsupported prompt_version"):
-        build_gc_prompt({"sequence": "ATGC"}, "gc-content-v4")
+        build_gc_prompt({"sequence": "ATGC"}, "gc-content-v5")

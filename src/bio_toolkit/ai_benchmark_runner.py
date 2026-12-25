@@ -17,7 +17,7 @@ from bio_toolkit.provider_interface import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
-SUPPORTED_PROMPT_VERSIONS = ("gc-content-v2", "gc-content-v3")
+SUPPORTED_PROMPT_VERSIONS = ("gc-content-v2", "gc-content-v3", "gc-content-v4")
 SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
 USAGE_METRICS = ("prompt_eval_count", "eval_count")
 
@@ -90,6 +90,47 @@ Response format:
 - For a valid sequence, return one key named "answer", containing a JSON number.
 - For an invalid sequence, return one key named "error_type", containing "ValueError".
 - Do not include explanations, Markdown, examples, or additional fields.
+""".strip()
+
+    if prompt_version == "gc-content-v4":
+        normalized_sequence = sequence.strip().upper()
+        position_lines = (
+            "\n".join(
+                f"{index}: {character if not character.isspace() else '[SPACE]'}"
+                for index, character in enumerate(normalized_sequence, start=1)
+            )
+            or "(no characters)"
+        )
+
+        return f"""
+Calculate the GC content percentage of this DNA sequence.
+
+Scientific rules:
+{GC_CONTRIBUTIONS}
+
+Original sequence:
+{sequence_json}
+
+Numbered sequence positions:
+{position_lines}
+
+Instructions:
+1. Examine every numbered position exactly once.
+2. Determine the GC contribution of each nucleotide using the supplied table.
+3. Reject unsupported characters, including internal whitespace.
+4. Add all contributions.
+5. Divide the total contribution by the number of characters.
+6. Multiply by 100 and round to two decimal places.
+7. Classify invalid sequences as ValueError.
+8. Return exactly one JSON object.
+
+For valid sequences, return:
+{{"answer": calculated_number}}
+
+For invalid sequences, return:
+{{"error_type": "ValueError"}}
+
+Do not include explanations or Markdown.
 """.strip()
 
     return f"""
