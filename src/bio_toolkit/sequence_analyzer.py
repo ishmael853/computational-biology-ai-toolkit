@@ -1,6 +1,7 @@
 from collections import Counter
 
 from Bio import SeqIO
+from Bio.Seq import Seq
 
 VALID_NUCLEOTIDES = set("ATGC")
 
@@ -34,6 +35,12 @@ def analyze_sequence(sequence_id, sequence):
     GC content uses expected contributions for ambiguous bases,
     assuming equal probability for each represented nucleotide.
     """
+
+    if not isinstance(sequence, (str, Seq)):
+        raise TypeError("sequence must be a string or Bio.Seq.Seq object.")
+
+    if not isinstance(sequence_id, str) or not sequence_id.strip():
+        raise ValueError("sequence_id must be a non-empty string.")
 
     sequence = str(sequence).upper().strip()
 

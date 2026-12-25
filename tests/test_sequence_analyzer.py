@@ -64,3 +64,47 @@ def test_invalid_iupac_symbol():
 def test_ambiguous_sequence_count():
     result = analyze_sequence("test_count", "ATGCRYN")
     assert result["ambiguous_count"] == 3
+
+
+@pytest.mark.parametrize(
+    ("symbol", "expected_gc"),
+    [
+        ("R", 50.0),
+        ("Y", 50.0),
+        ("S", 100.0),
+        ("W", 0.0),
+        ("K", 50.0),
+        ("M", 50.0),
+        ("B", 66.67),
+        ("D", 33.33),
+        ("H", 33.33),
+        ("V", 66.67),
+        ("N", 50.0),
+    ],
+)
+def test_all_iupac_ambiguity_codes(symbol, expected_gc):
+    result = analyze_sequence("iupac_test", symbol)
+    assert result["GC_content"] == expected_gc
+    assert result["ambiguous_count"] == 1
+
+
+def test_whitespace_only_sequence():
+    with pytest.raises(ValueError, match="cannot be empty"):
+        analyze_sequence("test_whitespace", "   ")
+
+
+def test_internal_whitespace_is_rejected():
+    with pytest.raises(ValueError, match="Invalid DNA characters"):
+        analyze_sequence("test_internal_space", "AT GC")
+
+
+@pytest.mark.parametrize("sequence", [None, 123, ["A", "T", "G", "C"]])
+def test_non_string_sequence_is_rejected(sequence):
+    with pytest.raises(TypeError, match="sequence must be"):
+        analyze_sequence("test_invalid_type", sequence)
+
+
+@pytest.mark.parametrize("sequence_id", [None, 123, "", "   "])
+def test_invalid_sequence_id_is_rejected(sequence_id):
+    with pytest.raises(ValueError, match="sequence_id must be a non-empty string"):
+        analyze_sequence(sequence_id, "ATGC")
