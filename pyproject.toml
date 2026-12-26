@@ -49,6 +49,7 @@ api = [
     "sqlalchemy>=2.0,<3.0",
     "alembic>=1.13,<2.0",
     "psycopg[binary]>=3.2,<4.0",
+    "python-multipart>=0.0.20,<1.0",
 ]
 
 [tool.setuptools.packages.find]

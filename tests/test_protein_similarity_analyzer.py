@@ -28,7 +28,7 @@ def test_global_alignment_returns_expected_result():
         "aligned_sequence_2": "MA-W",
         "alignment_length": 4,
         "identical_positions": 3,
-        "percentage_identity": 100.0,
+        "percentage_identity": 75.0,
         "mismatch_count": 0,
         "gap_residue_count": 1,
         "gap_opening_count": 1,
@@ -90,7 +90,7 @@ def test_consecutive_gap_residues_count_as_one_gap_opening():
     assert result["gap_opening_count"] == 1
 
 
-def test_percentage_identity_excludes_gap_positions():
+def test_percentage_identity_includes_gap_positions():
     result = align_protein_sequences(
         "protein001",
         "MALW",
@@ -100,7 +100,7 @@ def test_percentage_identity_excludes_gap_positions():
 
     assert result["identical_positions"] == 3
     assert result["gap_residue_count"] == 1
-    assert result["percentage_identity"] == 100.0
+    assert result["percentage_identity"] == 75.0
 
 
 def test_alignment_accepts_biopython_sequences():

@@ -46,16 +46,18 @@ async function apiRequest(path, options = {}) {
     const headers = new Headers(options.headers || {});
     headers.set("Accept", "application/json");
 
-    if (state.token) {
+    const isTokenRequest = path === "/api/v1/auth/token";
+    if (state.token && !isTokenRequest) {
         headers.set("Authorization", `Bearer ${state.token}`);
     }
-    if (options.body && !headers.has("Content-Type")) {
+    const isFormData = options.body instanceof FormData;
+    if (options.body && !isFormData && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
     }
 
     const response = await fetch(path, { ...options, headers });
 
-    if (response.status === 401) {
+    if (response.status === 401 && !isTokenRequest && state.token) {
         logout();
         throw new Error("Your session has expired. Please sign in again.");
     }
@@ -96,10 +98,17 @@ function startRunRefresh() {
 }
 
 function setActiveView(view) {
+    const canAnalyzeProteins = ["admin", "researcher"].includes(state.user?.role);
+    if (view === "proteins" && !canAnalyzeProteins) {
+        view = "overview";
+    }
+
     stopRunRefresh();
     const isOverview = view === "overview";
+    const isExperiments = view === "experiments";
     $("#overview-view").hidden = !isOverview;
-    $("#experiments-view").hidden = isOverview;
+    $("#experiments-view").hidden = !isExperiments;
+    $("#proteins-view").hidden = view !== "proteins";
 
     state.selectedExperiment = null;
     state.editingExperimentId = null;
@@ -107,7 +116,11 @@ function setActiveView(view) {
     $("#experiment-detail").hidden = true;
     $("#experiment-form-panel").hidden = true;
 
-    $("#page-title").textContent = isOverview ? "Overview" : "Experiments";
+    $("#page-title").textContent = {
+        overview: "Overview",
+        experiments: "Experiments",
+        proteins: "Protein Analysis",
+    }[view];
 
     document.querySelectorAll("[data-view]").forEach((button) => {
         button.classList.toggle("active", button.dataset.view === view);
@@ -122,6 +135,7 @@ function updateAccount() {
     $("#role-indicator").textContent = user.role;
     const canWrite = ["admin", "researcher"].includes(user.role);
     $("#create-experiment-button").hidden = !canWrite;
+    $("#proteins-nav-link").hidden = !canWrite;
 }
 
 function renderExperiments() {
@@ -679,6 +693,217 @@ async function cancelRun(runId) {
     }
 }
 
+
+function renderProteinAnalysis(payload) {
+    const container = $("#protein-analysis-results-content");
+    const analyses = payload.analyses || {};
+    const sequenceResults = analyses.sequence || [];
+    const propertyResults = analyses.properties || [];
+    const motifResults = analyses.motifs || [];
+    const similarityResults = analyses.similarity || [];
+    const errors = payload.analysis_errors || [];
+
+    const metricCards = (items) => `
+        <div class="results-grid">
+            ${items.map(([label, value]) => `
+                <article class="result-card">
+                    <span class="result-label">${escapeHtml(label)}</span>
+                    <strong class="result-value">${escapeHtml(value)}</strong>
+                </article>
+            `).join("")}
+        </div>
+    `;
+
+    const keyValueList = (values) => {
+        const entries = Array.isArray(values)
+            ? values.map((item, index) => {
+                if (Array.isArray(item)) {
+                    return [item[0], item[1]];
+                }
+                if (item && typeof item === "object") {
+                    return [
+                        item.amino_acid ?? item.residue ?? item.key ?? index,
+                        item.count ?? item.frequency ?? item.value ?? "",
+                    ];
+                }
+                return [index, item];
+            })
+            : Object.entries(values || {}).map(([key, value]) => (
+                Array.isArray(value) ? [value[0], value[1]] : [key, value]
+            ));
+
+        return `
+            <div class="table-wrapper">
+                <table>
+                    <tbody>
+                        ${entries.map(([key, value]) => `
+                            <tr>
+                                <th>${escapeHtml(key)}</th>
+                                <td>${escapeHtml(value)}</td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    };
+
+    const sequenceSections = sequenceResults.map((sequence) => `
+        <section class="results-note">
+            <h4>${escapeHtml(sequence.sequence_id)}</h4>
+            ${metricCards([
+                ["Length", sequence.length],
+                ["Ambiguous residues", sequence.ambiguous_count],
+                ["Stop residues", sequence.stop_count],
+            ])}
+            <h5>Amino-acid composition</h5>
+            ${keyValueList(sequence.amino_acid_composition)}
+            <h5>Amino-acid frequencies (%)</h5>
+            ${keyValueList(sequence.amino_acid_frequencies)}
+        </section>
+    `).join("");
+
+    const propertySections = propertyResults.map((item) => `
+        <section class="results-note">
+            <h4>${escapeHtml(item.sequence_id)}</h4>
+            ${metricCards([
+                ["Molecular weight (Da)", item.molecular_weight_da],
+                ["Theoretical pI", item.theoretical_pi],
+                ["GRAVY", item.gravy],
+                ["Aromaticity", item.aromaticity],
+                ["Instability index", item.instability_index],
+                ["Extinction coefficient (reduced)", item.molar_extinction_coefficient_reduced],
+                ["Extinction coefficient (oxidized)", item.molar_extinction_coefficient_oxidized],
+            ])}
+        </section>
+    `).join("");
+
+    const motifSections = motifResults.map((item) => `
+        <section class="results-note">
+            <h4>${escapeHtml(item.sequence_id)}</h4>
+            ${metricCards([["Total motif matches", item.total_matches]])}
+            <h5>Motif counts</h5>
+            ${keyValueList(item.motif_counts)}
+            <h5>Match locations</h5>
+            ${item.matches.length ? `
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr><th>Motif</th><th>Start</th><th>End</th><th>Matched sequence</th></tr>
+                        </thead>
+                        <tbody>
+                            ${item.matches.map((match) => `
+                                <tr>
+                                    <td>${escapeHtml(match.motif)}</td>
+                                    <td>${escapeHtml(match.start)}</td>
+                                    <td>${escapeHtml(match.end)}</td>
+                                    <td>${escapeHtml(match.matched_sequence)}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            ` : '<p class="empty-state">No motif matches found.</p>'}
+        </section>
+    `).join("");
+
+    const similaritySections = similarityResults.map((item) => `
+        <section class="results-note">
+            <h4>${escapeHtml(item.sequence_id_1)} vs ${escapeHtml(item.sequence_id_2)}</h4>
+            ${metricCards([
+                ["Alignment mode", item.mode],
+                ["Alignment score", item.alignment_score],
+                ["Alignment length", item.alignment_length],
+                ["Percentage identity", `${item.percentage_identity}%`],
+                ["Identical positions", item.identical_positions],
+                ["Mismatches", item.mismatch_count],
+                ["Gap residues", item.gap_residue_count],
+                ["Gap openings", item.gap_opening_count],
+            ])}
+            <h5>Aligned sequences</h5>
+            <pre>${escapeHtml(item.aligned_sequence_1)}
+${escapeHtml(item.aligned_sequence_2)}</pre>
+        </section>
+    `).join("");
+
+    const errorSection = errors.length ? `
+        <section class="results-note">
+            <h4>Optional analysis warnings</h4>
+            <ul>
+                ${errors.map((item) => `
+                    <li>${escapeHtml(item.sequence_id)} — ${escapeHtml(item.analysis)}:
+                    ${escapeHtml(item.error)}</li>
+                `).join("")}
+            </ul>
+        </section>
+    ` : "";
+
+    container.innerHTML = `
+        <p class="muted">
+            File: ${escapeHtml(payload.filename)} ·
+            Sequences analyzed: ${escapeHtml(payload.record_count)}
+        </p>
+        <h4>Sequence analysis</h4>
+        ${sequenceSections || '<p class="empty-state">No sequence results.</p>'}
+        ${propertyResults.length ? `<h4>Physicochemical properties</h4>${propertySections}` : ""}
+        ${motifResults.length ? `<h4>Motif analysis</h4>${motifSections}` : ""}
+        ${similarityResults.length ? `<h4>Pairwise similarity</h4>${similaritySections}` : ""}
+        ${errorSection}
+    `;
+
+    $("#protein-analysis-results").hidden = false;
+}
+
+async function submitProteinAnalysis(event) {
+    event.preventDefault();
+
+    const fileInput = $("#protein-fasta-file");
+    const file = fileInput.files[0];
+    const button = $("#protein-analyze-button");
+    const errorElement = $("#protein-analysis-error");
+
+    errorElement.textContent = "";
+    errorElement.hidden = true;
+
+    if (!file) {
+        errorElement.textContent = "Select a FASTA file before submitting.";
+        errorElement.hidden = false;
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append(
+        "include_properties",
+        String($("#protein-include-properties").checked)
+    );
+    formData.append(
+        "include_similarity",
+        String($("#protein-include-similarity").checked)
+    );
+    formData.append("alignment_mode", $("#protein-alignment-mode").value);
+    formData.append("motifs", $("#protein-motifs").value.trim());
+
+    button.disabled = true;
+    button.textContent = "Analyzing...";
+    $("#protein-analysis-results").hidden = true;
+
+    try {
+        const result = await apiRequest("/api/v1/proteins/analyze", {
+            method: "POST",
+            body: formData,
+        });
+        renderProteinAnalysis(result);
+    } catch (error) {
+        errorElement.textContent = error.message || "Protein analysis failed.";
+        errorElement.hidden = false;
+    } finally {
+        button.disabled = false;
+        button.textContent = "Analyze proteins";
+    }
+}
+
+$("#protein-analysis-form").addEventListener("submit", submitProteinAnalysis);
 $("#login-form").addEventListener("submit", (event) => {
     event.preventDefault();
     authenticate();

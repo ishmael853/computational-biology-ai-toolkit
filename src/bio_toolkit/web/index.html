@@ -53,6 +53,7 @@
                 <nav aria-label="Main navigation">
                     <button class="nav-link active" data-view="overview" type="button">Overview</button>
                     <button class="nav-link" data-view="experiments" type="button">Experiments</button>
+                    <button id="proteins-nav-link" class="nav-link" data-view="proteins" type="button" hidden>Protein Analysis</button>
                 </nav>
                 <div class="sidebar-bottom">
                     <p class="nav-heading">ACCOUNT</p>
@@ -222,6 +223,49 @@
                         </section>
                     </section>
                 </section>
+
+                <section id="proteins-view" class="content-view" hidden>
+                    <div class="section-heading">
+                        <div>
+                            <p class="eyebrow">BIOINFORMATICS</p>
+                            <h2>Protein sequence analysis</h2>
+                            <p class="muted">Analyze FASTA sequences, physicochemical properties, motifs, and pairwise similarity.</p>
+                        </div>
+                    </div>
+                    <section class="panel">
+                        <form id="protein-analysis-form">
+                            <div class="form-group">
+                                <label for="protein-fasta-file">FASTA file</label>
+                                <input id="protein-fasta-file" type="file" accept=".fasta,.fa,.faa,.fas,.txt" required>
+                                <p class="muted">Maximum upload size: 1 MiB. Maximum 50 sequences.</p>
+                            </div>
+                            <div class="form-group">
+                                <label for="protein-motifs">Motifs (optional)</label>
+                                <input id="protein-motifs" type="text" placeholder="Enter comma-separated motifs">
+                            </div>
+                            <div class="form-group">
+                                <label for="protein-alignment-mode">Alignment mode</label>
+                                <select id="protein-alignment-mode">
+                                    <option value="global">Global</option>
+                                    <option value="local">Local</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label><input id="protein-include-properties" type="checkbox" checked> Calculate physicochemical properties</label>
+                            </div>
+                            <div class="form-group">
+                                <label><input id="protein-include-similarity" type="checkbox"> Calculate pairwise alignments</label>
+                            </div>
+                            <div id="protein-analysis-error" class="error-message" role="alert" hidden></div>
+                            <button id="protein-analyze-button" class="primary-button" type="submit">Analyze proteins</button>
+                        </form>
+                    </section>
+                    <section id="protein-analysis-results" class="panel" aria-live="polite" hidden>
+                        <h3>Analysis results</h3>
+                        <div id="protein-analysis-results-content"></div>
+                    </section>
+                </section>
+
             </main>
         </section>
     </div>

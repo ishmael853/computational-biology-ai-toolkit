@@ -84,7 +84,6 @@ def _calculate_alignment_statistics(
     mismatch_count = 0
     gap_residue_count = 0
     gap_opening_count = 0
-    aligned_residue_pairs = 0
     previous_gap = None
 
     for target_residue, query_residue in zip(
@@ -104,7 +103,6 @@ def _calculate_alignment_statistics(
             continue
 
         previous_gap = None
-        aligned_residue_pairs += 1
 
         if target_residue == query_residue:
             identical_positions += 1
@@ -112,9 +110,7 @@ def _calculate_alignment_statistics(
             mismatch_count += 1
 
     percentage_identity = (
-        identical_positions / aligned_residue_pairs * 100
-        if aligned_residue_pairs
-        else 0.0
+        identical_positions / len(aligned_target) * 100 if aligned_target else 0.0
     )
 
     return {
