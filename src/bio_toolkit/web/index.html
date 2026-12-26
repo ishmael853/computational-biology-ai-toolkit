@@ -240,6 +240,17 @@
                                 <p class="muted">Maximum upload size: 1 MiB. Maximum 50 sequences.</p>
                             </div>
                             <div class="form-group">
+                                <label for="protein-domain-file">HMMER domain table (optional)</label>
+                                <input id="protein-domain-file" type="file" accept=".domtblout,.txt">
+                                <p class="muted">Upload a HMMER domtblout file to annotate protein domains.</p>
+                            </div>
+                            <div class="form-group">
+                                <label for="protein-secondary-structure">DSSP assignments (optional JSON)</label>
+                                <textarea id="protein-secondary-structure" rows="4"
+                                    placeholder='{"protein_1":"HHHCCCCEE"}'></textarea>
+                                <p class="muted">Provide one H/E/C assignment per residue for every FASTA sequence ID. C denotes coil.</p>
+                            </div>
+                            <div class="form-group">
                                 <label for="protein-motifs">Motifs (optional)</label>
                                 <input id="protein-motifs" type="text" placeholder="Enter comma-separated motifs">
                             </div>

@@ -826,6 +826,77 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
         </section>
     `).join("");
 
+    const domainResults = analyses.domains || [];
+    const domainSections = domainResults.map((item) => `
+        <section class="results-note">
+            <h4>${escapeHtml(item.sequence_id)}</h4>
+            ${metricCards([
+                ["Protein length", item.protein_length],
+                ["Domain count", item.domain_count],
+            ])}
+            ${item.domains.length ? `
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Domain</th><th>Accession</th><th>Start</th>
+                                <th>End</th><th>E-value</th>
+                                <th>Sequence coverage</th><th>Domain coverage</th>
+                                <th>Overlaps</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${item.domains.map((domain) => `
+                                <tr>
+                                    <td>${escapeHtml(domain.domain_id)}</td>
+                                    <td>${escapeHtml(domain.domain_accession)}</td>
+                                    <td>${escapeHtml(domain.start)}</td>
+                                    <td>${escapeHtml(domain.end)}</td>
+                                    <td>${escapeHtml(domain.evalue)}</td>
+                                    <td>${escapeHtml(domain.sequence_coverage)}</td>
+                                    <td>${escapeHtml(domain.domain_coverage)}</td>
+                                    <td>${escapeHtml(domain.overlaps)}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            ` : '<p class="empty-state">No qualifying domains found.</p>'}
+        </section>
+    `).join("");
+
+    const secondaryResults = analyses.secondary_structure || [];
+    const secondarySections = secondaryResults.map((item) => `
+        <section class="results-note">
+            <h4>${escapeHtml(item.sequence_id)}</h4>
+            ${metricCards([
+                ["Helix", `${item.helix_count} (${item.helix_percentage}%)`],
+                ["Sheet", `${item.sheet_count} (${item.sheet_percentage}%)`],
+                ["Coil", `${item.coil_count} (${item.coil_percentage}%)`],
+            ])}
+            <h5>Structure composition</h5>
+            ${keyValueList(item.structure_counts)}
+            <h5>Residue assignments</h5>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr><th>Position</th><th>Amino acid</th><th>Assignment</th><th>Structure</th></tr>
+                    </thead>
+                    <tbody>
+                        ${item.residues.map((residue) => `
+                            <tr>
+                                <td>${escapeHtml(residue.position)}</td>
+                                <td>${escapeHtml(residue.amino_acid)}</td>
+                                <td>${escapeHtml(residue.assignment)}</td>
+                                <td>${escapeHtml(residue.structure)}</td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    `).join("");
+
     const errorSection = errors.length ? `
         <section class="results-note">
             <h4>Optional analysis warnings</h4>
@@ -848,6 +919,8 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
         ${propertyResults.length ? `<h4>Physicochemical properties</h4>${propertySections}` : ""}
         ${motifResults.length ? `<h4>Motif analysis</h4>${motifSections}` : ""}
         ${similarityResults.length ? `<h4>Pairwise similarity</h4>${similaritySections}` : ""}
+        ${domainResults.length ? `<h4>Domain annotation</h4>${domainSections}` : ""}
+        ${secondaryResults.length ? `<h4>Secondary structure</h4>${secondarySections}` : ""}
         ${errorSection}
     `;
 
@@ -883,6 +956,15 @@ async function submitProteinAnalysis(event) {
     );
     formData.append("alignment_mode", $("#protein-alignment-mode").value);
     formData.append("motifs", $("#protein-motifs").value.trim());
+    const domainFile = $("#protein-domain-file").files[0];
+    if (domainFile) {
+        formData.append("domain_file", domainFile);
+    }
+
+    const secondaryAssignments = $("#protein-secondary-structure").value.trim();
+    if (secondaryAssignments) {
+        formData.append("secondary_structure_assignments", secondaryAssignments);
+    }
 
     button.disabled = true;
     button.textContent = "Analyzing...";

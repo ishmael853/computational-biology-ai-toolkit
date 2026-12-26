@@ -391,3 +391,156 @@ def test_protein_analysis_rejects_overlong_sequence(protein_api):
     assert response.json()["detail"] == (
         "Sequence 'long_protein' exceeds the 100,000-residue limit."
     )
+
+
+def domain_table_upload(content=None):
+    if content is None:
+        fields = [
+            "PF00001",
+            "PF00001.1",
+            "9",
+            "protein_1",
+            "-",
+            "18",
+            "1e-20",
+            "80.0",
+            "0.1",
+            "1",
+            "1",
+            "1e-18",
+            "1e-18",
+            "75.0",
+            "0.0",
+            "1",
+            "9",
+            "2",
+            "10",
+            "1",
+            "11",
+            "0.95",
+            "Protein domain",
+        ]
+        content = "# HMMER3/f [synthetic test fixture]\n" + " ".join(fields) + "\n"
+    return {
+        "domain_file": (
+            "domains.domtblout",
+            content.encode("utf-8"),
+            "text/plain",
+        )
+    }
+
+
+def test_protein_analysis_returns_empty_optional_annotation_results(protein_api):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+    )
+
+    assert response.status_code == 200
+    analyses = response.json()["analyses"]
+    assert analyses["domains"] == []
+    assert analyses["secondary_structure"] == []
+
+
+def test_protein_analysis_accepts_hmmer_domain_table(protein_api):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files={
+            **fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+            **domain_table_upload(),
+        },
+    )
+
+    assert response.status_code == 200
+    domains = response.json()["analyses"]["domains"]
+    assert len(domains) == 1
+    assert domains[0]["sequence_id"] == "protein_1"
+    assert domains[0]["domain_count"] == 1
+    assert domains[0]["domains"][0]["domain_accession"] == "PF00001.1"
+    assert domains[0]["domains"][0]["start"] == 2
+    assert domains[0]["domains"][0]["end"] == 10
+
+
+def test_protein_analysis_accepts_secondary_structure_assignments(protein_api):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+        data={"secondary_structure_assignments": '{"protein_1":"HHHCCCCEEHHHCCCCEE"}'},
+    )
+
+    assert response.status_code == 200
+    results = response.json()["analyses"]["secondary_structure"]
+    assert len(results) == 1
+    assert results[0]["sequence_id"] == "protein_1"
+    assert results[0]["protein_length"] == 18
+    assert results[0]["helix_count"] == 6
+    assert results[0]["sheet_count"] == 4
+    assert results[0]["coil_count"] == 8
+    assert len(results[0]["residues"]) == 18
+
+
+@pytest.mark.parametrize(
+    "assignments",
+    [
+        "not-json",
+        '["HHHCCCCEEHHHCCCCEE"]',
+        '{"other_protein":"HHHCCCCEEHHHCCCCEE"}',
+        '{"protein_1":"HHH"}',
+        '{"protein_1":"HHHCCCCEEHHHCCCCEX"}',
+    ],
+)
+def test_protein_analysis_rejects_invalid_secondary_structure_assignments(
+    protein_api,
+    assignments,
+):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+        data={"secondary_structure_assignments": assignments},
+    )
+
+    assert response.status_code == 422
+
+
+def test_protein_analysis_rejects_malformed_hmmer_domain_table(protein_api):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files={
+            **fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+            **domain_table_upload("not a valid HMMER domain table\n"),
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_protein_analysis_rejects_duplicate_fasta_identifiers(protein_api):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(
+            ">protein_1\nMKWVTFISLLFLFSSAYS\n>protein_1\nMKWVTFISLLFLFSSAYS\n"
+        ),
+        data={"secondary_structure_assignments": '{"protein_1":"HHHCCCCEEHHHCCCCEE"}'},
+    )
+
+    assert response.status_code == 422
+    assert "unique" in response.json()["detail"].lower()
+
+
+def test_protein_analysis_rejects_oversized_secondary_structure_assignments(
+    protein_api,
+):
+    account, request = protein_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">protein_1\nMKWVTFISLLFLFSSAYS\n"),
+        data={"secondary_structure_assignments": " " * (1024 * 1024 + 1)},
+    )
+
+    assert response.status_code == 400

@@ -1,5 +1,8 @@
+import json
+import tempfile
 from io import StringIO
 from itertools import combinations
+from pathlib import Path
 
 from Bio import SeqIO
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -11,8 +14,12 @@ from bio_toolkit.protein_analyzer import (
     calculate_amino_acid_composition,
     calculate_amino_acid_frequencies,
 )
+from bio_toolkit.protein_domain_analyzer import analyze_protein_domains_fasta
 from bio_toolkit.protein_motif_analyzer import find_protein_motifs
 from bio_toolkit.protein_properties_analyzer import analyze_protein_properties
+from bio_toolkit.protein_secondary_structure import (
+    analyze_protein_secondary_structure,
+)
 from bio_toolkit.protein_similarity_analyzer import align_protein_sequences
 
 router = APIRouter(prefix="/api/v1/proteins", tags=["proteins"])
@@ -32,6 +39,8 @@ async def analyze_proteins(
     motifs: str | None = Form(None),
     include_similarity: bool = Form(False),
     alignment_mode: str = Form("global"),
+    domain_file: UploadFile | None = File(None),
+    secondary_structure_assignments: str | None = Form(None),
     user: User = Depends(require_roles("admin", "researcher")),
 ) -> dict:
     """Analyze protein sequences supplied as a FASTA upload."""
@@ -96,6 +105,13 @@ async def analyze_proteins(
             detail="No FASTA sequences were found in the uploaded file.",
         )
 
+    record_ids = [record.id for record in records]
+    if len(record_ids) != len(set(record_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Every FASTA sequence identifier must be unique.",
+        )
+
     if len(records) > MAX_RECORDS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -125,6 +141,75 @@ async def analyze_proteins(
                 f"{MAX_ALIGNMENT_RECORDS} FASTA records per request."
             ),
         )
+
+    domain_results = []
+    if domain_file is not None:
+        domain_content = await domain_file.read(MAX_UPLOAD_BYTES + 1)
+        await domain_file.close()
+
+        if len(domain_content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="HMMER domain table exceeds the 1 MiB limit.",
+            )
+
+        try:
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                fasta_path = Path(temporary_directory) / "proteins.fasta"
+                domain_path = Path(temporary_directory) / "domains.domtblout"
+                fasta_path.write_text(fasta_text, encoding="utf-8")
+                domain_path.write_bytes(domain_content)
+                domain_results = analyze_protein_domains_fasta(
+                    fasta_path,
+                    domain_path,
+                )
+        except (OSError, TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Domain analysis failed: {exc}",
+            ) from None
+
+    secondary_structure_results = []
+    if secondary_structure_assignments is not None:
+        try:
+            assignments_by_id = json.loads(secondary_structure_assignments)
+        except json.JSONDecodeError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Secondary-structure assignments must be valid JSON.",
+            ) from None
+
+        if not isinstance(assignments_by_id, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Secondary-structure assignments must be a JSON object.",
+            )
+
+        fasta_ids = {sequence_id for sequence_id, _ in sequence_records}
+        assignment_ids = set(assignments_by_id)
+        if fasta_ids != assignment_ids:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "Secondary-structure assignment IDs must exactly match "
+                    "the FASTA sequence IDs."
+                ),
+            )
+
+        try:
+            secondary_structure_results = [
+                analyze_protein_secondary_structure(
+                    sequence_id,
+                    sequence,
+                    assignments_by_id[sequence_id],
+                )
+                for sequence_id, sequence in sequence_records
+            ]
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Secondary-structure analysis failed: {exc}",
+            ) from None
 
     sequence_results = []
     for sequence_id, sequence in sequence_records:
@@ -199,6 +284,8 @@ async def analyze_proteins(
             "properties": property_results,
             "motifs": motif_results,
             "similarity": alignment_results,
+            "domains": domain_results,
+            "secondary_structure": secondary_structure_results,
         },
         "analysis_errors": analysis_errors,
     }
