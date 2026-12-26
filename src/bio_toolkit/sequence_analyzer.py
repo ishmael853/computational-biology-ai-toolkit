@@ -110,10 +110,21 @@ def calculate_nucleotide_composition(sequence):
     composition = {"A": 0.0, "T": 0.0, "G": 0.0, "C": 0.0}
 
     nucleotide_sets = {
-        "A": "A", "T": "T", "G": "G", "C": "C",
-        "R": "AG", "Y": "CT", "S": "GC", "W": "AT",
-        "K": "GT", "M": "AC", "B": "CGT", "D": "AGT",
-        "H": "ACT", "V": "ACG", "N": "ATGC",
+        "A": "A",
+        "T": "T",
+        "G": "G",
+        "C": "C",
+        "R": "AG",
+        "Y": "CT",
+        "S": "GC",
+        "W": "AT",
+        "K": "GT",
+        "M": "AC",
+        "B": "CGT",
+        "D": "AGT",
+        "H": "ACT",
+        "V": "ACG",
+        "N": "ATGC",
     }
 
     for symbol in sequence:
@@ -131,10 +142,7 @@ def calculate_nucleotide_frequencies(sequence):
     composition = calculate_nucleotide_composition(sequence)
     length = len(str(sequence).strip())
 
-    return {
-        base: round(count / length * 100, 2)
-        for base, count in composition.items()
-    }
+    return {base: round(count / length * 100, 2) for base, count in composition.items()}
 
 
 def reverse_complement(sequence):

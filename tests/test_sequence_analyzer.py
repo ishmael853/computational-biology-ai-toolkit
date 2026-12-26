@@ -1,6 +1,12 @@
 import pytest
 from Bio.Seq import Seq
-from bio_toolkit.sequence_analyzer import analyze_sequence
+
+from bio_toolkit.sequence_analyzer import (
+    analyze_sequence,
+    calculate_nucleotide_composition,
+    calculate_nucleotide_frequencies,
+    reverse_complement,
+)
 
 
 def test_sequence_length():
@@ -108,12 +114,6 @@ def test_non_string_sequence_is_rejected(sequence):
 def test_invalid_sequence_id_is_rejected(sequence_id):
     with pytest.raises(ValueError, match="sequence_id must be a non-empty string"):
         analyze_sequence(sequence_id, "ATGC")
-
-from bio_toolkit.sequence_analyzer import (
-    calculate_nucleotide_composition,
-    calculate_nucleotide_frequencies,
-    reverse_complement,
-)
 
 
 def test_nucleotide_composition():
