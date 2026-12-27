@@ -1,0 +1,147 @@
+from io import StringIO
+
+from Bio import SeqIO
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+
+from bio_toolkit.api.dependencies import require_roles
+from bio_toolkit.genome_analyzer import (
+    analyze_genome,
+    calculate_gc_windows,
+)
+from bio_toolkit.persistence.models import User
+from bio_toolkit.sequence_analyzer import calculate_nucleotide_frequencies
+
+router = APIRouter(prefix="/api/v1/genomes", tags=["genomes"])
+
+MAX_UPLOAD_BYTES = 1024 * 1024
+MAX_RECORDS = 50
+MAX_SEQUENCE_LENGTH = 100_000
+
+
+@router.post("/analyze")
+async def analyze_genomes(
+    file: UploadFile = File(...),
+    include_windows: bool = Form(False),
+    window_size: int | None = Form(None),
+    step_size: int | None = Form(None),
+    user: User = Depends(require_roles("admin", "researcher")),
+) -> dict:
+    """Analyze DNA sequences supplied as a FASTA upload."""
+    del user
+
+    if include_windows and window_size is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="window_size is required when include_windows is enabled.",
+        )
+
+    if not include_windows and (window_size is not None or step_size is not None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Window parameters require include_windows to be enabled.",
+        )
+
+    if window_size is not None and window_size <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="window_size must be greater than zero.",
+        )
+
+    if step_size is not None and step_size <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="step_size must be greater than zero.",
+        )
+
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    await file.close()
+
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="FASTA upload exceeds the 1 MiB limit.",
+        )
+
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The uploaded FASTA file is empty.",
+        )
+
+    try:
+        fasta_text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="FASTA files must use UTF-8 encoding.",
+        ) from None
+
+    try:
+        records = list(SeqIO.parse(StringIO(fasta_text), "fasta"))
+    except ValueError, UnicodeError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The uploaded file could not be parsed as FASTA.",
+        ) from None
+
+    if not records:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="No FASTA sequences were found in the uploaded file.",
+        )
+
+    if len(records) > MAX_RECORDS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"A maximum of {MAX_RECORDS} FASTA records is allowed.",
+        )
+
+    record_ids = [record.id for record in records]
+    if len(record_ids) != len(set(record_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Every FASTA sequence identifier must be unique.",
+        )
+
+    sequence_records = []
+    for record in records:
+        sequence = str(record.seq).upper()
+        if not record.id or not sequence:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Every FASTA record must have an identifier and sequence.",
+            )
+        if len(sequence) > MAX_SEQUENCE_LENGTH:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Sequence '{record.id}' exceeds the 100,000-residue limit.",
+            )
+        sequence_records.append((record.id, sequence))
+
+    sequence_results = []
+    for sequence_id, sequence in sequence_records:
+        try:
+            result = analyze_genome(sequence_id, sequence)
+            result["nucleotide_frequencies"] = calculate_nucleotide_frequencies(
+                sequence
+            )
+            result["gc_windows"] = (
+                calculate_gc_windows(sequence, window_size, step_size)
+                if include_windows and window_size is not None
+                else []
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Genome analysis failed for '{sequence_id}': {exc}",
+            ) from None
+
+        sequence_results.append(result)
+
+    return {
+        "filename": file.filename,
+        "record_count": len(sequence_records),
+        "analyses": {
+            "sequence": sequence_results,
+        },
+    }

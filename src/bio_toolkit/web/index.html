@@ -54,6 +54,7 @@
                     <button class="nav-link active" data-view="overview" type="button">Overview</button>
                     <button class="nav-link" data-view="experiments" type="button">Experiments</button>
                     <button id="proteins-nav-link" class="nav-link" data-view="proteins" type="button" hidden>Protein Analysis</button>
+                    <button id="genomes-nav-link" class="nav-link" data-view="genomes" type="button" hidden>Genome Analysis</button>
                 </nav>
                 <div class="sidebar-bottom">
                     <p class="nav-heading">ACCOUNT</p>
@@ -277,8 +278,44 @@
                     </section>
                 </section>
 
+                <section id="genomes-view" class="content-view" hidden>
+                    <div class="section-heading">
+                        <div>
+                            <p class="eyebrow">BIOINFORMATICS</p>
+                            <h2>Genome sequence analysis</h2>
+                            <p class="muted">Analyze nucleotide composition, GC/AT content, nucleotide skew, and optional sliding-window GC content.</p>
+                        </div>
+                    </div>
+                    <section class="panel">
+                        <form id="genome-analysis-form">
+                            <div class="form-group">
+                                <label for="genome-fasta-file">FASTA file</label>
+                                <input id="genome-fasta-file" type="file" accept=".fasta,.fa,.fna,.fas,.txt" required>
+                                <p class="muted">Maximum upload size: 1 MiB. Maximum 50 sequences and 100,000 bases per sequence.</p>
+                            </div>
+                            <div class="form-group">
+                                <label><input id="genome-include-windows" type="checkbox"> Calculate sliding-window GC content</label>
+                            </div>
+                            <div class="form-group">
+                                <label for="genome-window-size">Window size (bases)</label>
+                                <input id="genome-window-size" type="number" min="1" step="1" placeholder="e.g. 1000" disabled>
+                            </div>
+                            <div class="form-group">
+                                <label for="genome-step-size">Step size (bases, optional)</label>
+                                <input id="genome-step-size" type="number" min="1" step="1" placeholder="Defaults to window size" disabled>
+                            </div>
+                            <div id="genome-analysis-error" class="error-message" role="alert" hidden></div>
+                            <button id="genome-analyze-button" class="primary-button" type="submit">Analyze genomes</button>
+                        </form>
+                    </section>
+                    <section id="genome-analysis-results" class="panel" aria-live="polite" hidden>
+                        <h3>Analysis results</h3>
+                        <div id="genome-analysis-results-content"></div>
+                    </section>
+                </section>
             </main>
         </section>
     </div>
 </body>
 </html>
+

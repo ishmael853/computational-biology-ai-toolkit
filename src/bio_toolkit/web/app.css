@@ -637,3 +637,26 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1px; }
         padding: 14px;
     }
 }
+
+/* Genome analysis results */
+.genome-sequence-card {
+    margin-top: 20px;
+}
+
+.genome-sequence-card > h4 {
+    margin: 0 0 16px;
+    color: #172b4d;
+    font-family: 'Manrope', sans-serif;
+    overflow-wrap: anywhere;
+}
+
+.genome-sequence-card > h5 {
+    margin: 20px 0 10px;
+    color: #344563;
+    font-family: 'Manrope', sans-serif;
+    font-size: 0.9rem;
+}
+
+#genome-analysis-results .table-wrapper {
+    margin-top: 10px;
+}

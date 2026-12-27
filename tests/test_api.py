@@ -111,6 +111,10 @@ def test_web_interface_serves_html() -> None:
     assert response.headers["content-type"].startswith("text/html")
     assert 'id="login-form"' in response.text
     assert 'id="workspace-view"' in response.text
+    assert 'id="genomes-nav-link"' in response.text
+    assert 'id="genomes-view"' in response.text
+    assert 'id="genome-analysis-form"' in response.text
+    assert 'id="genome-include-windows"' in response.text
 
 
 def test_web_stylesheet_is_served() -> None:
@@ -127,3 +131,7 @@ def test_web_javascript_is_served() -> None:
     assert response.status_code == 200
     assert "javascript" in response.headers["content-type"]
     assert len(response.text) > 0
+    assert "function renderGenomeAnalysis(" in response.text
+    assert "async function submitGenomeAnalysis(" in response.text
+    assert "/api/v1/genomes/analyze" in response.text
+    assert "genomes-nav-link" in response.text

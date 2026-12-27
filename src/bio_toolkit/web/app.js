@@ -99,7 +99,7 @@ function startRunRefresh() {
 
 function setActiveView(view) {
     const canAnalyzeProteins = ["admin", "researcher"].includes(state.user?.role);
-    if (view === "proteins" && !canAnalyzeProteins) {
+    if (["proteins", "genomes"].includes(view) && !canAnalyzeProteins) {
         view = "overview";
     }
 
@@ -109,6 +109,7 @@ function setActiveView(view) {
     $("#overview-view").hidden = !isOverview;
     $("#experiments-view").hidden = !isExperiments;
     $("#proteins-view").hidden = view !== "proteins";
+    $("#genomes-view").hidden = view !== "genomes";
 
     state.selectedExperiment = null;
     state.editingExperimentId = null;
@@ -120,6 +121,7 @@ function setActiveView(view) {
         overview: "Overview",
         experiments: "Experiments",
         proteins: "Protein Analysis",
+        genomes: "Genome Analysis",
     }[view];
 
     document.querySelectorAll("[data-view]").forEach((button) => {
@@ -136,6 +138,7 @@ function updateAccount() {
     const canWrite = ["admin", "researcher"].includes(user.role);
     $("#create-experiment-button").hidden = !canWrite;
     $("#proteins-nav-link").hidden = !canWrite;
+    $("#genomes-nav-link").hidden = !canWrite;
 }
 
 function renderExperiments() {
@@ -1015,6 +1018,152 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
     $("#protein-analysis-results").hidden = false;
 }
 
+function renderGenomeAnalysis(payload) {
+    const container = $("#genome-analysis-results-content");
+    const analyses = payload.analyses || {};
+    const sequences = analyses.sequence || [];
+
+    const formatValue = (value, suffix = "") => {
+        if (value === null || value === undefined) return "N/A";
+        return `${value}${suffix}`;
+    };
+
+    const sections = sequences.map((sequence) => {
+        const metrics = [
+            ["Length", sequence.length, " bases"],
+            ["A", sequence.A],
+            ["T", sequence.T],
+            ["G", sequence.G],
+            ["C", sequence.C],
+            ["GC content", formatValue(sequence.GC_content, "%")],
+            ["AT content", formatValue(sequence.AT_content, "%")],
+            ["GC skew", formatValue(sequence.GC_skew)],
+            ["AT skew", formatValue(sequence.AT_skew)],
+            ["Ambiguous bases", sequence.ambiguous_count],
+        ];
+
+        const frequencies = Object.entries(
+            sequence.nucleotide_frequencies || {}
+        ).map(([base, frequency]) => `
+            <tr>
+                <th>${escapeHtml(base)}</th>
+                <td>${escapeHtml(frequency)}%</td>
+            </tr>
+        `).join("");
+
+        const windows = sequence.gc_windows || [];
+        const windowSection = windows.length ? `
+            <h5>Sliding-window GC content</h5>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr><th>Start</th><th>End</th><th>Length</th><th>GC content</th></tr>
+                    </thead>
+                    <tbody>
+                        ${windows.map((window) => `
+                            <tr>
+                                <td>${escapeHtml(window.start)}</td>
+                                <td>${escapeHtml(window.end)}</td>
+                                <td>${escapeHtml(window.length)}</td>
+                                <td>${escapeHtml(window.GC_content)}%</td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        ` : "";
+
+        return `
+            <section class="protein-sequence-card genome-sequence-card">
+                <h4>${escapeHtml(sequence.sequence_id)}</h4>
+                <div class="results-grid">
+                    ${metrics.map(([label, value, suffix = ""]) => `
+                        <article class="result-card">
+                            <span class="result-label">${escapeHtml(label)}</span>
+                            <strong class="result-value">${escapeHtml(
+                                typeof value === "string" ? value : formatValue(value, suffix)
+                            )}</strong>
+                        </article>
+                    `).join("")}
+                </div>
+                <h5>Expected nucleotide frequencies</h5>
+                <div class="table-wrapper">
+                    <table><tbody>${frequencies}</tbody></table>
+                </div>
+                ${windowSection}
+            </section>
+        `;
+    }).join("");
+
+    container.innerHTML = `
+        <p class="muted">${escapeHtml(payload.filename || "FASTA upload")} · ${escapeHtml(payload.record_count)} sequences analyzed</p>
+        ${sections || '<p class="empty-state">No genome results returned.</p>'}
+    `;
+
+    $("#genome-analysis-results").hidden = false;
+}
+
+async function submitGenomeAnalysis(event) {
+    event.preventDefault();
+
+    const file = $("#genome-fasta-file").files[0];
+    const button = $("#genome-analyze-button");
+    const errorElement = $("#genome-analysis-error");
+    const includeWindows = $("#genome-include-windows").checked;
+
+    errorElement.textContent = "";
+    errorElement.hidden = true;
+
+    if (!file) {
+        errorElement.textContent = "Select a FASTA file before submitting.";
+        errorElement.hidden = false;
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("include_windows", String(includeWindows));
+
+    if (includeWindows) {
+        const windowSize = $("#genome-window-size").value.trim();
+        const stepSize = $("#genome-step-size").value.trim();
+
+        if (!windowSize || !Number.isInteger(Number(windowSize)) || Number(windowSize) <= 0) {
+            errorElement.textContent = "Enter a positive integer window size.";
+            errorElement.hidden = false;
+            return;
+        }
+
+        if (stepSize && (!Number.isInteger(Number(stepSize)) || Number(stepSize) <= 0)) {
+            errorElement.textContent = "Step size must be a positive integer.";
+            errorElement.hidden = false;
+            return;
+        }
+
+        formData.append("window_size", windowSize);
+        if (stepSize) {
+            formData.append("step_size", stepSize);
+        }
+    }
+
+    button.disabled = true;
+    button.textContent = "Analyzing...";
+    $("#genome-analysis-results").hidden = true;
+
+    try {
+        const result = await apiRequest("/api/v1/genomes/analyze", {
+            method: "POST",
+            body: formData,
+        });
+        renderGenomeAnalysis(result);
+    } catch (error) {
+        errorElement.textContent = error.message || "Genome analysis failed.";
+        errorElement.hidden = false;
+    } finally {
+        button.disabled = false;
+        button.textContent = "Analyze genomes";
+    }
+}
 async function submitProteinAnalysis(event) {
     event.preventDefault();
 
@@ -1074,6 +1223,12 @@ async function submitProteinAnalysis(event) {
 }
 
 $("#protein-analysis-form").addEventListener("submit", submitProteinAnalysis);
+$("#genome-analysis-form").addEventListener("submit", submitGenomeAnalysis);
+$("#genome-include-windows").addEventListener("change", (event) => {
+    const enabled = event.target.checked;
+    $("#genome-window-size").disabled = !enabled;
+    $("#genome-step-size").disabled = !enabled;
+});
 $("#login-form").addEventListener("submit", (event) => {
     event.preventDefault();
     authenticate();
@@ -1141,3 +1296,5 @@ $("#run-list").addEventListener("click", (event) => {
     const cancelButton = event.target.closest("[data-cancel-run]");
     if (cancelButton) cancelRun(cancelButton.dataset.cancelRun);
 });
+
+
