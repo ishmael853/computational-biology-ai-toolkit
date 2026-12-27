@@ -331,3 +331,21 @@ def test_genome_analysis_rejects_invalid_utf8(genome_api):
 
     assert response.status_code == 422
     assert "utf-8" in response.json()["detail"].lower()
+
+
+def test_genome_analysis_returns_comparative_statistics(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nATGC\n>genome_2\nGGGGCCCC\n>genome_3\nAAAA\n"),
+    )
+
+    assert response.status_code == 200
+    comparison = response.json()["analyses"]["comparison"]
+
+    assert comparison["sequence_count"] == 3
+    assert comparison["total_length"] == 16
+    assert comparison["length_range"]["minimum"] == 4
+    assert comparison["length_range"]["maximum"] == 8
+    assert comparison["GC_content"]["mean"] == 50.0
+    assert len(comparison["sequences"]) == 3

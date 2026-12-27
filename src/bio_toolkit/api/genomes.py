@@ -7,6 +7,7 @@ from bio_toolkit.api.dependencies import require_roles
 from bio_toolkit.genome_analyzer import (
     analyze_genome,
     calculate_gc_windows,
+    compare_genome_analyses,
 )
 from bio_toolkit.persistence.models import User
 from bio_toolkit.sequence_analyzer import calculate_nucleotide_frequencies
@@ -138,10 +139,13 @@ async def analyze_genomes(
 
         sequence_results.append(result)
 
+    comparison = compare_genome_analyses(sequence_results)
+
     return {
         "filename": file.filename,
         "record_count": len(sequence_records),
         "analyses": {
             "sequence": sequence_results,
+            "comparison": comparison,
         },
     }

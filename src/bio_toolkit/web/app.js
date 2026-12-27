@@ -1160,6 +1160,99 @@ function renderGenomeComposition(sequence) {
         </div>
     `;
 }
+function renderGenomeComparison(comparison) {
+    const records = Array.isArray(comparison?.sequences)
+        ? comparison.sequences
+        : [];
+
+    if (!records.length) {
+        return '<p class="empty-state">No comparative genome data available.</p>';
+    }
+
+    const format = (value, suffix = "") =>
+        typeof value === "number" && Number.isFinite(value)
+            ? `${value}${suffix}`
+            : "N/A";
+
+    const gcRecords = records.filter((record) =>
+        typeof record.GC_content === "number" &&
+        Number.isFinite(record.GC_content) &&
+        record.GC_content >= 0 &&
+        record.GC_content <= 100 &&
+        typeof record.sequence_id === "string"
+    );
+
+    const summary = comparison.GC_content || {};
+    const lengthRange = comparison.length_range || {};
+
+    const bars = gcRecords.map((record) => `
+        <div class="genome-comparison-bar-row">
+            <span class="genome-comparison-bar-label">${escapeHtml(record.sequence_id)}</span>
+            <div class="genome-comparison-bar-track">
+                <div class="genome-comparison-bar" style="width: ${record.GC_content}%"></div>
+            </div>
+            <strong>${format(record.GC_content, "%")}</strong>
+        </div>
+    `).join("");
+
+    const rows = records.map((record) => `
+        <tr>
+            <th scope="row">${escapeHtml(record.sequence_id)}</th>
+            <td>${format(record.length)}</td>
+            <td>${format(record.GC_content, "%")}</td>
+            <td>${format(record.GC_content_delta, "%")}</td>
+            <td>${format(record.GC_skew)}</td>
+            <td>${format(record.AT_skew)}</td>
+        </tr>
+    `).join("");
+
+    return `
+        <section class="genome-comparison">
+            <h3>Comparative genome analysis</h3>
+            <div class="results-grid">
+                <article class="result-card">
+                    <span class="result-label">Genomes compared</span>
+                    <strong class="result-value">${escapeHtml(format(comparison.sequence_count))}</strong>
+                </article>
+                <article class="result-card">
+                    <span class="result-label">Total sequence length</span>
+                    <strong class="result-value">${escapeHtml(format(comparison.total_length, " bases"))}</strong>
+                </article>
+                <article class="result-card">
+                    <span class="result-label">Mean genome length</span>
+                    <strong class="result-value">${escapeHtml(format(lengthRange.mean, " bases"))}</strong>
+                </article>
+                <article class="result-card">
+                    <span class="result-label">Mean GC content</span>
+                    <strong class="result-value">${escapeHtml(format(summary.mean, "%"))}</strong>
+                </article>
+                <article class="result-card">
+                    <span class="result-label">GC-content range</span>
+                    <strong class="result-value">${escapeHtml(format(summary.minimum, "%"))} – ${escapeHtml(format(summary.maximum, "%"))}</strong>
+                </article>
+            </div>
+            <h4>GC-content comparison</h4>
+            ${bars || '<p class="empty-state">No valid GC-content values to chart.</p>'}
+            <h4>Comparative metrics</h4>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Sequence</th>
+                            <th>Length</th>
+                            <th>GC content</th>
+                            <th>GC delta</th>
+                            <th>GC skew</th>
+                            <th>AT skew</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </section>
+    `;
+}
+
 function renderGenomeAnalysis(payload) {
     const container = $("#genome-analysis-results-content");
     const analyses = payload.analyses || {};
@@ -1169,6 +1262,10 @@ function renderGenomeAnalysis(payload) {
         if (value === null || value === undefined) return "N/A";
         return `${value}${suffix}`;
     };
+
+    const comparisonSection = analyses.comparison
+        ? renderGenomeComparison(analyses.comparison)
+        : "";
 
     const sections = sequences.map((sequence) => {
         const metrics = [
@@ -1240,6 +1337,7 @@ function renderGenomeAnalysis(payload) {
 
     container.innerHTML = `
         <p class="muted">${escapeHtml(payload.filename || "FASTA upload")} · ${escapeHtml(payload.record_count)} sequences analyzed</p>
+        ${comparisonSection}
         ${sections || '<p class="empty-state">No genome results returned.</p>'}
     `;
 

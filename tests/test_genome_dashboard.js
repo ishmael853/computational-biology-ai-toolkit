@@ -25,7 +25,8 @@ function extractFunction(name, nextFunction) {
 const functions = [
     extractFunction("escapeHtml"),
     extractFunction("renderGcWindowChart", "renderGenomeComposition"),
-    extractFunction("renderGenomeComposition", "renderGenomeAnalysis"),
+    extractFunction("renderGenomeComposition", "renderGenomeComparison"),
+    extractFunction("renderGenomeComparison", "renderGenomeAnalysis"),
 ].join("\n");
 
 const context = vm.createContext({});
@@ -33,6 +34,7 @@ vm.runInContext(functions, context);
 
 const renderChart = context.renderGcWindowChart;
 const renderComposition = context.renderGenomeComposition;
+const renderComparison = context.renderGenomeComparison;
 
 const chart = renderChart([
     { start: 1, end: 100, length: 100, GC_content: 40 },
@@ -110,4 +112,82 @@ const escapedComposition = context.escapeHtml("<script>alert(1)</script>");
 assert.doesNotMatch(escapedComposition, /<script>/);
 assert.match(escapedComposition, /&lt;script&gt;/);
 
+
+
+const comparison = renderComparison({
+    sequence_count: 3,
+    total_length: 16,
+    length_range: { minimum: 4, maximum: 8, mean: 5.33 },
+    GC_content: { minimum: 0, maximum: 100, mean: 50 },
+    sequences: [
+        {
+            sequence_id: "genome-a",
+            length: 4,
+            GC_content: 50,
+            GC_content_delta: 0,
+            GC_skew: 0,
+            AT_skew: 0,
+        },
+        {
+            sequence_id: "genome-b",
+            length: 8,
+            GC_content: 100,
+            GC_content_delta: 50,
+            GC_skew: 0.2,
+            AT_skew: -0.2,
+        },
+        {
+            sequence_id: "genome-c",
+            length: 4,
+            GC_content: 0,
+            GC_content_delta: -50,
+            GC_skew: null,
+            AT_skew: null,
+        },
+    ],
+});
+
+assert.match(comparison, /Comparative genome analysis/);
+assert.match(comparison, /Genomes compared/);
+assert.match(comparison, /Total sequence length/);
+assert.match(comparison, /Mean GC content/);
+assert.match(comparison, /GC-content comparison/);
+assert.match(comparison, /genome-a/);
+assert.match(comparison, /genome-b/);
+assert.match(comparison, /genome-c/);
+assert.match(comparison, /width: 50%/);
+assert.match(comparison, /width: 100%/);
+assert.match(comparison, /width: 0%/);
+assert.match(comparison, /GC delta/);
+assert.match(comparison, /N\/A/);
+
+const emptyComparison = renderComparison({ sequences: [] });
+assert.match(emptyComparison, /No comparative genome data available/);
+
+const invalidComparison = renderComparison({
+    sequences: [
+        { sequence_id: "invalid", GC_content: "not-a-number" },
+        { sequence_id: "out-of-range", GC_content: 120 },
+    ],
+});
+assert.match(invalidComparison, /No valid GC-content values to chart/);
+
+const escapedComparison = renderComparison({
+    sequence_count: 1,
+    total_length: 4,
+    length_range: { mean: 4 },
+    GC_content: { mean: 50, minimum: 50, maximum: 50 },
+    sequences: [
+        {
+            sequence_id: "<script>alert(1)</script>",
+            length: 4,
+            GC_content: 50,
+            GC_content_delta: 0,
+            GC_skew: 0,
+            AT_skew: 0,
+        },
+    ],
+});
+assert.doesNotMatch(escapedComparison, /<script>/);
+assert.match(escapedComparison, /&lt;script&gt;/);
 process.stdout.write("Genome dashboard rendering tests passed.\n");

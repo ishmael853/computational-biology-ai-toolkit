@@ -252,3 +252,86 @@ def test_analyze_genome_fasta_empty_record(tmp_path):
 def test_analyze_genome_fasta_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         analyze_genome_fasta(tmp_path / "missing.fasta")
+
+
+def test_compare_genome_analyses_returns_cohort_statistics():
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    analyses = [
+        analyze_genome("genome_1", "ATGC"),
+        analyze_genome("genome_2", "GGGGCCCC"),
+        analyze_genome("genome_3", "AAAA"),
+    ]
+
+    result = compare_genome_analyses(analyses)
+
+    assert result["sequence_count"] == 3
+    assert result["total_length"] == 16
+    assert result["length_range"] == {
+        "minimum": 4,
+        "maximum": 8,
+        "mean": 5.33,
+    }
+    assert result["GC_content"] == {
+        "minimum": 0.0,
+        "maximum": 100.0,
+        "mean": 50.0,
+    }
+    assert result["sequences"][0]["GC_content_delta"] == 0.0
+    assert result["sequences"][1]["GC_content_delta"] == 50.0
+    assert result["sequences"][2]["GC_content_delta"] == -50.0
+
+
+def test_compare_genome_analyses_supports_single_record():
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    result = compare_genome_analyses([analyze_genome("genome_1", "ATGC")])
+
+    assert result["sequence_count"] == 1
+    assert result["total_length"] == 4
+    assert result["GC_content"]["mean"] == 50.0
+    assert result["sequences"][0]["GC_content_delta"] == 0.0
+
+
+@pytest.mark.parametrize("analyses", [[], None, "invalid"])
+def test_compare_genome_analyses_rejects_invalid_input(analyses):
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    with pytest.raises(ValueError, match="non-empty list"):
+        compare_genome_analyses(analyses)
+
+
+def test_compare_genome_analyses_rejects_non_dictionary_record():
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    with pytest.raises(TypeError, match="dictionary"):
+        compare_genome_analyses([None])
+
+
+def test_compare_genome_analyses_rejects_missing_fields():
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    with pytest.raises(ValueError, match="missing required fields"):
+        compare_genome_analyses([{"sequence_id": "genome_1"}])
+
+
+@pytest.mark.parametrize("length", [0, -1, 1.5, True])
+def test_compare_genome_analyses_rejects_invalid_length(length):
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    analysis = analyze_genome("genome_1", "ATGC")
+    analysis["length"] = length
+
+    with pytest.raises(ValueError, match="positive integer"):
+        compare_genome_analyses([analysis])
+
+
+@pytest.mark.parametrize("gc_content", [-1, 101, float("nan"), float("inf")])
+def test_compare_genome_analyses_rejects_invalid_gc_content(gc_content):
+    from bio_toolkit.genome_analyzer import compare_genome_analyses
+
+    analysis = analyze_genome("genome_1", "ATGC")
+    analysis["GC_content"] = gc_content
+
+    with pytest.raises(ValueError, match="GC content"):
+        compare_genome_analyses([analysis])
