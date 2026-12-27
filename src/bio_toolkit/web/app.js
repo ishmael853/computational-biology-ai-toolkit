@@ -1018,6 +1018,148 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
     $("#protein-analysis-results").hidden = false;
 }
 
+function renderGcWindowChart(windows) {
+    const validWindows = windows.filter((window) =>
+        window.GC_content !== null
+        && window.GC_content !== undefined
+        && Number.isFinite(Number(window.GC_content))
+        && Number(window.GC_content) >= 0
+        && Number(window.GC_content) <= 100
+        && window.start !== null
+        && window.start !== undefined
+        && Number.isFinite(Number(window.start))
+        && Number(window.start) >= 1
+        && window.end !== null
+        && window.end !== undefined
+        && Number.isFinite(Number(window.end))
+        && Number(window.end) >= Number(window.start)
+    );
+
+    if (!validWindows.length) {
+        return '<p class="muted">No valid GC-window values are available to plot.</p>';
+    }
+
+    const width = 720;
+    const height = 240;
+    const left = 54;
+    const right = 18;
+    const top = 20;
+    const bottom = 42;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+
+    const points = validWindows.map((window, index) => {
+        const x = left + (
+            validWindows.length === 1
+                ? plotWidth / 2
+                : index / (validWindows.length - 1) * plotWidth
+        );
+        const gc = Math.max(0, Math.min(100, Number(window.GC_content)));
+        const y = top + (100 - gc) / 100 * plotHeight;
+
+        return { x, y, gc, start: window.start, end: window.end };
+    });
+
+    const polyline = points.map((point) =>
+        `${point.x},${point.y}`
+    ).join(" ");
+
+    const gridLines = [0, 25, 50, 75, 100].map((value) => {
+        const y = top + (100 - value) / 100 * plotHeight;
+        return `
+            <line x1="${left}" y1="${y}" x2="${width - right}"
+                y2="${y}" class="genome-chart-gridline" />
+            <text x="${left - 10}" y="${y + 4}"
+                text-anchor="end" class="genome-chart-label">${value}%</text>
+        `;
+    }).join("");
+
+    const markers = points.map((point) => `
+        <circle cx="${point.x}" cy="${point.y}" r="4"
+            class="genome-chart-point">
+            <title>Positions ${escapeHtml(point.start)}–${escapeHtml(point.end)}: ${point.gc.toFixed(2)}% GC</title>
+        </circle>
+    `).join("");
+
+    const firstPosition = escapeHtml(validWindows[0].start);
+    const lastPosition = escapeHtml(validWindows[validWindows.length - 1].end);
+
+    return `
+        <div class="genome-chart-wrapper">
+            <svg class="genome-gc-chart" viewBox="0 0 ${width} ${height}"
+                role="img" aria-label="Sliding-window GC content across sequence positions">
+                ${gridLines}
+                <line x1="${left}" y1="${top + plotHeight}"
+                    x2="${width - right}" y2="${top + plotHeight}"
+                    class="genome-chart-axis" />
+                <polyline points="${polyline}"
+                    class="genome-chart-line" />
+                ${markers}
+                <text x="${left}" y="${height - 12}"
+                    class="genome-chart-label">${firstPosition}</text>
+                <text x="${width - right}" y="${height - 12}"
+                    text-anchor="end" class="genome-chart-label">${lastPosition}</text>
+                <text x="${width / 2}" y="${height - 12}"
+                    text-anchor="middle" class="genome-chart-axis-title">Sequence position (bases)</text>
+            </svg>
+        </div>
+    `;
+}
+function renderGenomeComposition(sequence) {
+    const formatPercent = (value) =>
+        Number.isFinite(Number(value))
+            ? `${Number(value).toFixed(2)}%`
+            : "N/A";
+
+    const renderBar = (label, value, className) => {
+        const numericValue = Number(value);
+        const valid = value !== null
+            && value !== undefined
+            && Number.isFinite(numericValue)
+            && numericValue >= 0
+            && numericValue <= 100;
+
+        const percentage = valid
+            ? Math.min(100, Math.max(0, numericValue))
+            : 0;
+
+        return `
+            <div class="genome-composition-row">
+                <div class="genome-composition-heading">
+                    <span>${escapeHtml(label)}</span>
+                    <strong>${valid ? formatPercent(numericValue) : "N/A"}</strong>
+                </div>
+                <div class="genome-composition-track"
+                    role="meter"
+                    aria-label="${escapeHtml(label)}"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="${valid ? percentage : 0}">
+                    <span class="genome-composition-fill ${className}"
+                        style="width: ${percentage}%"></span>
+                </div>
+            </div>
+        `;
+    };
+
+    const frequencies = sequence.nucleotide_frequencies || {};
+
+    return `
+        <div class="genome-composition-grid">
+            <section class="genome-composition-panel">
+                <h5>Base composition</h5>
+                ${renderBar("GC content", sequence.GC_content, "gc")}
+                ${renderBar("AT content", sequence.AT_content, "at")}
+            </section>
+            <section class="genome-composition-panel">
+                <h5>Nucleotide frequencies</h5>
+                ${["A", "T", "G", "C"].map((base) =>
+                    renderBar(base, frequencies[base], `base-${base.toLowerCase()}`)
+                ).join("")}
+            </section>
+        </div>
+    `;
+}
 function renderGenomeAnalysis(payload) {
     const container = $("#genome-analysis-results-content");
     const analyses = payload.analyses || {};
@@ -1030,17 +1172,13 @@ function renderGenomeAnalysis(payload) {
 
     const sections = sequences.map((sequence) => {
         const metrics = [
-            ["Length", sequence.length, " bases"],
-            ["A", sequence.A],
-            ["T", sequence.T],
-            ["G", sequence.G],
-            ["C", sequence.C],
-            ["GC content", formatValue(sequence.GC_content, "%")],
-            ["AT content", formatValue(sequence.AT_content, "%")],
+            ["Sequence length", sequence.length, " bases"],
             ["GC skew", formatValue(sequence.GC_skew)],
             ["AT skew", formatValue(sequence.AT_skew)],
             ["Ambiguous bases", sequence.ambiguous_count],
         ];
+
+        const composition = renderGenomeComposition(sequence);
 
         const frequencies = Object.entries(
             sequence.nucleotide_frequencies || {}
@@ -1052,8 +1190,12 @@ function renderGenomeAnalysis(payload) {
         `).join("");
 
         const windows = sequence.gc_windows || [];
+        const windowChart = windows.length
+            ? renderGcWindowChart(windows)
+            : "";
         const windowSection = windows.length ? `
             <h5>Sliding-window GC content</h5>
+            ${windowChart}
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -1076,6 +1218,7 @@ function renderGenomeAnalysis(payload) {
         return `
             <section class="protein-sequence-card genome-sequence-card">
                 <h4>${escapeHtml(sequence.sequence_id)}</h4>
+                ${composition}
                 <div class="results-grid">
                     ${metrics.map(([label, value, suffix = ""]) => `
                         <article class="result-card">

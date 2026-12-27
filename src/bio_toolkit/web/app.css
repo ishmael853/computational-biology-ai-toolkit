@@ -660,3 +660,145 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1px; }
 #genome-analysis-results .table-wrapper {
     margin-top: 10px;
 }
+
+/* Genome GC-content visualization */
+.genome-chart-wrapper {
+    width: 100%;
+    margin: 12px 0 18px;
+    padding: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border, #e5eaf2);
+    border-radius: 10px;
+    background: var(--surface, #fff);
+}
+
+.genome-gc-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.genome-chart-gridline {
+    stroke: #e5eaf2;
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+}
+
+.genome-chart-axis {
+    stroke: #8795a8;
+    stroke-width: 1.2;
+}
+
+.genome-chart-label {
+    fill: #64748b;
+    font-size: 11px;
+}
+
+.genome-chart-axis-title {
+    fill: #475569;
+    font-size: 10px;
+}
+
+.genome-chart-line {
+    fill: none;
+    stroke: #2878c8;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.genome-chart-point {
+    fill: #2878c8;
+    stroke: #fff;
+    stroke-width: 1.5;
+}
+
+@media (max-width: 600px) {
+    .genome-chart-wrapper {
+        padding: 6px;
+    }
+}
+
+/* Genome sequence composition */
+.genome-composition-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 16px 0;
+}
+
+.genome-composition-panel {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border, #e5eaf2);
+    border-radius: 10px;
+    background: var(--surface, #fff);
+}
+
+.genome-composition-panel h5 {
+    margin: 0 0 16px;
+    color: #344563;
+    font-family: 'Manrope', sans-serif;
+}
+
+.genome-composition-row {
+    margin: 12px 0;
+}
+
+.genome-composition-heading {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    color: #475569;
+    font-size: 0.85rem;
+}
+
+.genome-composition-heading strong {
+    color: #172b4d;
+    font-variant-numeric: tabular-nums;
+}
+
+.genome-composition-track {
+    height: 9px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #edf1f7;
+}
+
+.genome-composition-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+}
+
+.genome-composition-fill.gc {
+    background: #2878c8;
+}
+
+.genome-composition-fill.at {
+    background: #16a085;
+}
+
+.genome-composition-fill.base-a {
+    background: #2878c8;
+}
+
+.genome-composition-fill.base-t {
+    background: #e67e22;
+}
+
+.genome-composition-fill.base-g {
+    background: #16a085;
+}
+
+.genome-composition-fill.base-c {
+    background: #8e63b0;
+}
+
+@media (max-width: 650px) {
+    .genome-composition-grid {
+        grid-template-columns: 1fr;
+    }
+}
