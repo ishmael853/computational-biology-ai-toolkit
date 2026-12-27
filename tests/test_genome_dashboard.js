@@ -26,7 +26,8 @@ const functions = [
     extractFunction("escapeHtml"),
     extractFunction("renderGcWindowChart", "renderGenomeComposition"),
     extractFunction("renderGenomeComposition", "renderGenomeComparison"),
-    extractFunction("renderGenomeComparison", "renderGenomeAnalysis"),
+    extractFunction("renderGenomeComparison", "renderGenomeAlignments"),
+    extractFunction("renderGenomeAlignments", "renderGenomeAnalysis"),
 ].join("\n");
 
 const context = vm.createContext({});
@@ -35,6 +36,7 @@ vm.runInContext(functions, context);
 const renderChart = context.renderGcWindowChart;
 const renderComposition = context.renderGenomeComposition;
 const renderComparison = context.renderGenomeComparison;
+const renderAlignments = context.renderGenomeAlignments;
 
 const chart = renderChart([
     { start: 1, end: 100, length: 100, GC_content: 40 },
@@ -190,4 +192,67 @@ const escapedComparison = renderComparison({
 });
 assert.doesNotMatch(escapedComparison, /<script>/);
 assert.match(escapedComparison, /&lt;script&gt;/);
+
+const alignments = renderAlignments({
+    mode: "global",
+    pair_count: 1,
+    pairs: [
+        {
+            sequence1_id: "genome-a",
+            sequence2_id: "genome-b",
+            aligned_sequence1: "AC-GT",
+            aligned_sequence2: "ACTGT",
+            percent_identity: 75,
+            conserved_position_count: 3,
+            variable_position_count: 1,
+            gap_position_count: 1,
+            conserved_positions: [1, 2, 5],
+            variable_positions: [4],
+            gap_positions: [3],
+        },
+    ],
+});
+
+assert.match(alignments, /Pairwise sequence alignment/);
+assert.match(alignments, /global alignment/);
+assert.match(alignments, /1 sequence pairs/);
+assert.match(alignments, /75%/);
+assert.match(alignments, /Conserved columns/);
+assert.match(alignments, /Gap-containing columns/);
+assert.match(alignments, /AC-GT/);
+assert.match(alignments, /ACTGT/);
+assert.match(alignments, /1, 2, 5/);
+assert.match(alignments, /Positions are 1-based alignment-column coordinates/);
+
+const emptyAlignments = renderAlignments({
+    mode: "global",
+    pair_count: 0,
+    pairs: [],
+});
+
+assert.match(emptyAlignments, /No pairwise alignments available/);
+
+const escapedAlignments = renderAlignments({
+    mode: "local",
+    pair_count: 1,
+    pairs: [
+        {
+            sequence1_id: "<script>alert(1)</script>",
+            sequence2_id: "genome-b",
+            aligned_sequence1: "ACGT",
+            aligned_sequence2: "ACGT",
+            percent_identity: 100,
+            conserved_position_count: 4,
+            variable_position_count: 0,
+            gap_position_count: 0,
+            conserved_positions: [1, 2, 3, 4],
+            variable_positions: [],
+            gap_positions: [],
+        },
+    ],
+});
+
+assert.doesNotMatch(escapedAlignments, /<script>/);
+assert.match(escapedAlignments, /&lt;script&gt;/);
+
 process.stdout.write("Genome dashboard rendering tests passed.\n");

@@ -349,3 +349,119 @@ def test_genome_analysis_returns_comparative_statistics(genome_api):
     assert comparison["length_range"]["maximum"] == 8
     assert comparison["GC_content"]["mean"] == 50.0
     assert len(comparison["sequences"]) == 3
+
+
+def test_genome_analysis_returns_null_alignments_by_default(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nATGC\n>genome_2\nATCC\n"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["analyses"]["alignments"] is None
+
+
+def test_genome_analysis_returns_pairwise_alignments(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nATGC\n>genome_2\nATCC\n>genome_3\nATGA\n"),
+        data={"include_alignments": "true"},
+    )
+
+    assert response.status_code == 200
+    alignments = response.json()["analyses"]["alignments"]
+
+    assert alignments["mode"] == "global"
+    assert alignments["pair_count"] == 3
+    assert len(alignments["pairs"]) == 3
+
+    pair = next(
+        item
+        for item in alignments["pairs"]
+        if item["sequence1_id"] == "genome_1" and item["sequence2_id"] == "genome_2"
+    )
+
+    assert pair["percent_identity"] == 75.0
+    assert pair["conserved_positions"] == [1, 2, 4]
+    assert pair["variable_positions"] == [3]
+    assert pair["conserved_position_count"] == 3
+    assert pair["variable_position_count"] == 1
+
+
+def test_genome_analysis_supports_local_alignment(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nGGGATGCAAA\n>genome_2\nTTTATGCTTT\n"),
+        data={
+            "include_alignments": "true",
+            "alignment_mode": "local",
+        },
+    )
+
+    assert response.status_code == 200
+    alignments = response.json()["analyses"]["alignments"]
+
+    assert alignments["mode"] == "local"
+    assert alignments["pair_count"] == 1
+    assert alignments["pairs"][0]["mode"] == "local"
+
+
+def test_genome_analysis_rejects_invalid_alignment_mode(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nATGC\n>genome_2\nATCC\n"),
+        data={
+            "include_alignments": "true",
+            "alignment_mode": "invalid",
+        },
+    )
+
+    assert response.status_code == 422
+    assert "alignment_mode" in response.json()["detail"]
+
+
+def test_genome_analysis_rejects_too_many_alignment_records(genome_api):
+    account, request = genome_api
+    content = "".join(f">genome_{index}\nATGC\n" for index in range(6))
+    response = request(
+        user_id=account(),
+        files=fasta_upload(content),
+        data={"include_alignments": "true"},
+    )
+
+    assert response.status_code == 422
+    assert "at most 5" in response.json()["detail"]
+
+
+def test_genome_analysis_rejects_overlong_alignment_sequence(genome_api):
+    account, request = genome_api
+    content = ">genome_1\n" + ("A" * 2_001) + "\n>genome_2\nATGC\n"
+    response = request(
+        user_id=account(),
+        files=fasta_upload(content),
+        data={"include_alignments": "true"},
+    )
+
+    assert response.status_code == 422
+    assert "2000-base alignment limit" in response.json()["detail"]
+
+
+def test_genome_analysis_reports_gap_positions(genome_api):
+    account, request = genome_api
+    response = request(
+        user_id=account(),
+        files=fasta_upload(">genome_1\nACGT\n>genome_2\nACGTT\n"),
+        data={"include_alignments": "true"},
+    )
+
+    assert response.status_code == 200
+    pair = response.json()["analyses"]["alignments"]["pairs"][0]
+
+    assert pair["gap_positions"]
+    assert pair["gap_position_count"] == len(pair["gap_positions"])
+    assert not set(pair["gap_positions"]) & set(pair["conserved_positions"])
+    assert not set(pair["gap_positions"]) & set(pair["variable_positions"])

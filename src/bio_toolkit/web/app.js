@@ -1253,6 +1253,85 @@ function renderGenomeComparison(comparison) {
     `;
 }
 
+function renderGenomeAlignments(alignments) {
+    const pairs = Array.isArray(alignments?.pairs)
+        ? alignments.pairs
+        : [];
+
+    if (!pairs.length) {
+        return '<section class="genome-alignments"><h3>Pairwise sequence alignment</h3><p class="empty-state">No pairwise alignments available.</p></section>';
+    }
+
+    const formatPositions = (positions) =>
+        Array.isArray(positions) && positions.length
+            ? escapeHtml(positions.join(", "))
+            : "None";
+
+    const formatNumber = (value) =>
+        typeof value === "number" && Number.isFinite(value)
+            ? escapeHtml(value)
+            : "N/A";
+
+    const rows = pairs.map((pair) => {
+        const firstId = escapeHtml(pair.sequence1_id || "Unknown");
+        const secondId = escapeHtml(pair.sequence2_id || "Unknown");
+        const identity = formatNumber(pair.percent_identity);
+        const conserved = formatNumber(pair.conserved_position_count);
+        const variable = formatNumber(pair.variable_position_count);
+        const gaps = formatNumber(pair.gap_position_count);
+        const alignedFirst = escapeHtml(pair.aligned_sequence1 || "");
+        const alignedSecond = escapeHtml(pair.aligned_sequence2 || "");
+
+        return `
+            <article class="genome-alignment-pair">
+                <h5>${firstId} vs ${secondId}</h5>
+                <div class="results-grid">
+                    <article class="result-card">
+                        <span class="result-label">Sequence identity</span>
+                        <strong class="result-value">${identity}%</strong>
+                    </article>
+                    <article class="result-card">
+                        <span class="result-label">Conserved columns</span>
+                        <strong class="result-value">${conserved}</strong>
+                    </article>
+                    <article class="result-card">
+                        <span class="result-label">Variable columns</span>
+                        <strong class="result-value">${variable}</strong>
+                    </article>
+                    <article class="result-card">
+                        <span class="result-label">Gap-containing columns</span>
+                        <strong class="result-value">${gaps}</strong>
+                    </article>
+                </div>
+                <div class="genome-alignment-sequences">
+                    <p><strong>${firstId}</strong></p>
+                    <code>${alignedFirst || "N/A"}</code>
+                    <p><strong>${secondId}</strong></p>
+                    <code>${alignedSecond || "N/A"}</code>
+                </div>
+                <details>
+                    <summary>Conserved and variable alignment-column positions</summary>
+                    <p><strong>Conserved:</strong> ${formatPositions(pair.conserved_positions)}</p>
+                    <p><strong>Variable:</strong> ${formatPositions(pair.variable_positions)}</p>
+                    <p><strong>Gap-containing:</strong> ${formatPositions(pair.gap_positions)}</p>
+                    <p class="muted">Positions are 1-based alignment-column coordinates. Gap-containing columns are reported separately.</p>
+                </details>
+            </article>
+        `;
+    }).join("");
+
+    return `
+        <section class="genome-alignments">
+            <h3>Pairwise sequence alignment</h3>
+            <p class="muted">
+                ${escapeHtml(alignments.mode || "global")} alignment ·
+                ${formatNumber(alignments.pair_count)} sequence pairs
+            </p>
+            ${rows}
+        </section>
+    `;
+}
+
 function renderGenomeAnalysis(payload) {
     const container = $("#genome-analysis-results-content");
     const analyses = payload.analyses || {};
@@ -1265,6 +1344,9 @@ function renderGenomeAnalysis(payload) {
 
     const comparisonSection = analyses.comparison
         ? renderGenomeComparison(analyses.comparison)
+        : "";
+    const alignmentSection = analyses.alignments
+        ? renderGenomeAlignments(analyses.alignments)
         : "";
 
     const sections = sequences.map((sequence) => {
@@ -1338,6 +1420,7 @@ function renderGenomeAnalysis(payload) {
     container.innerHTML = `
         <p class="muted">${escapeHtml(payload.filename || "FASTA upload")} · ${escapeHtml(payload.record_count)} sequences analyzed</p>
         ${comparisonSection}
+        ${alignmentSection}
         ${sections || '<p class="empty-state">No genome results returned.</p>'}
     `;
 
@@ -1364,6 +1447,9 @@ async function submitGenomeAnalysis(event) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("include_windows", String(includeWindows));
+    const includeAlignments = $("#genome-include-alignments").checked;
+    formData.append("include_alignments", String(includeAlignments));
+    formData.append("alignment_mode", $("#genome-alignment-mode").value);
 
     if (includeWindows) {
         const windowSize = $("#genome-window-size").value.trim();
@@ -1469,6 +1555,9 @@ $("#genome-include-windows").addEventListener("change", (event) => {
     const enabled = event.target.checked;
     $("#genome-window-size").disabled = !enabled;
     $("#genome-step-size").disabled = !enabled;
+});
+$("#genome-include-alignments").addEventListener("change", (event) => {
+    $("#genome-alignment-mode").disabled = !event.target.checked;
 });
 $("#login-form").addEventListener("submit", (event) => {
     event.preventDefault();

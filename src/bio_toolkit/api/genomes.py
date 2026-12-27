@@ -3,6 +3,7 @@ from io import StringIO
 from Bio import SeqIO
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
+from bio_toolkit.alignment_analyzer import align_sequences
 from bio_toolkit.api.dependencies import require_roles
 from bio_toolkit.genome_analyzer import (
     analyze_genome,
@@ -17,6 +18,8 @@ router = APIRouter(prefix="/api/v1/genomes", tags=["genomes"])
 MAX_UPLOAD_BYTES = 1024 * 1024
 MAX_RECORDS = 50
 MAX_SEQUENCE_LENGTH = 100_000
+MAX_ALIGNMENT_RECORDS = 5
+MAX_ALIGNMENT_SEQUENCE_LENGTH = 2_000
 
 
 @router.post("/analyze")
@@ -25,6 +28,8 @@ async def analyze_genomes(
     include_windows: bool = Form(False),
     window_size: int | None = Form(None),
     step_size: int | None = Form(None),
+    include_alignments: bool = Form(False),
+    alignment_mode: str = Form("global"),
     user: User = Depends(require_roles("admin", "researcher")),
 ) -> dict:
     """Analyze DNA sequences supplied as a FASTA upload."""
@@ -52,6 +57,12 @@ async def analyze_genomes(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="step_size must be greater than zero.",
+        )
+
+    if include_alignments and alignment_mode not in ("global", "local"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="alignment_mode must be global or local.",
         )
 
     content = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -119,6 +130,22 @@ async def analyze_genomes(
             )
         sequence_records.append((record.id, sequence))
 
+    if include_alignments:
+        if len(sequence_records) > MAX_ALIGNMENT_RECORDS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Alignment supports at most {MAX_ALIGNMENT_RECORDS} sequences.",
+            )
+        for sequence_id, sequence in sequence_records:
+            if len(sequence) > MAX_ALIGNMENT_SEQUENCE_LENGTH:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"Sequence '{sequence_id}' exceeds the "
+                        f"{MAX_ALIGNMENT_SEQUENCE_LENGTH}-base alignment limit."
+                    ),
+                )
+
     sequence_results = []
     for sequence_id, sequence in sequence_records:
         try:
@@ -140,6 +167,56 @@ async def analyze_genomes(
         sequence_results.append(result)
 
     comparison = compare_genome_analyses(sequence_results)
+    alignments = None
+    if include_alignments:
+        pairs = []
+        for index, (first_id, first_sequence) in enumerate(sequence_records):
+            for second_id, second_sequence in sequence_records[index + 1 :]:
+                try:
+                    result = align_sequences(
+                        first_id,
+                        first_sequence,
+                        second_id,
+                        second_sequence,
+                        mode=alignment_mode,
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=(
+                            f"Alignment failed for '{first_id}' and "
+                            f"'{second_id}': {exc}"
+                        ),
+                    ) from None
+
+                aligned_first = result["aligned_sequence1"]
+                aligned_second = result["aligned_sequence2"]
+                conserved = []
+                variable = []
+                gap_positions = []
+                for column, (first_base, second_base) in enumerate(
+                    zip(aligned_first, aligned_second, strict=True), start=1
+                ):
+                    if first_base == "-" or second_base == "-":
+                        gap_positions.append(column)
+                    elif first_base == second_base:
+                        conserved.append(column)
+                    else:
+                        variable.append(column)
+
+                result["conserved_positions"] = conserved
+                result["variable_positions"] = variable
+                result["gap_positions"] = gap_positions
+                result["conserved_position_count"] = len(conserved)
+                result["variable_position_count"] = len(variable)
+                result["gap_position_count"] = len(gap_positions)
+                pairs.append(result)
+
+        alignments = {
+            "mode": alignment_mode,
+            "pair_count": len(pairs),
+            "pairs": pairs,
+        }
 
     return {
         "filename": file.filename,
@@ -147,5 +224,6 @@ async def analyze_genomes(
         "analyses": {
             "sequence": sequence_results,
             "comparison": comparison,
+            "alignments": alignments,
         },
     }

@@ -304,6 +304,20 @@
                                 <label for="genome-step-size">Step size (bases, optional)</label>
                                 <input id="genome-step-size" type="number" min="1" step="1" placeholder="Defaults to window size" disabled>
                             </div>
+                            <div class="form-group">
+                                <label>
+                                    <input id="genome-include-alignments" type="checkbox">
+                                    Perform pairwise sequence alignment
+                                </label>
+                                <p class="muted">Optional. Supports up to 5 sequences and 2,000 bases per sequence.</p>
+                            </div>
+                            <div class="form-group">
+                                <label for="genome-alignment-mode">Alignment mode</label>
+                                <select id="genome-alignment-mode" disabled>
+                                    <option value="global">Global alignment</option>
+                                    <option value="local">Local alignment</option>
+                                </select>
+                            </div>
                             <div id="genome-analysis-error" class="error-message" role="alert" hidden></div>
                             <button id="genome-analyze-button" class="primary-button" type="submit">Analyze genomes</button>
                         </form>

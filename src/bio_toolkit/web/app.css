@@ -860,3 +860,57 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1px; }
         gap: 0.5rem;
     }
 }
+
+
+/* Pairwise genome alignment */
+.genome-alignments {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 0.75rem;
+}
+
+.genome-alignment-pair {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 0.5rem;
+}
+
+.genome-alignment-pair h5 {
+    margin-top: 0;
+    overflow-wrap: anywhere;
+}
+
+.genome-alignment-sequences {
+    margin: 1rem 0;
+    padding: 0.75rem;
+    overflow-x: auto;
+    background: var(--surface-muted, #f3f4f6);
+    border-radius: 0.5rem;
+}
+
+.genome-alignment-sequences p {
+    margin: 0.5rem 0 0.25rem;
+}
+
+.genome-alignment-sequences code {
+    display: block;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-family: monospace;
+}
+
+.genome-alignment-pair details {
+    margin-top: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.genome-alignment-pair summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.genome-alignment-pair details p {
+    margin: 0.5rem 0;
+}
