@@ -748,6 +748,45 @@ function renderProteinAnalysis(payload) {
         `;
     };
 
+    const compositionBars = (composition, frequencies) => {
+        const frequencyMap = frequencies || {};
+        const entries = Object.entries(composition || {}).filter(([, count]) => Number(count) > 0);
+
+        return `
+            <div class="protein-composition">
+                ${entries.map(([residue, count]) => {
+                    const frequency = Number(frequencyMap[residue] ?? 0);
+                    const width = Number.isFinite(frequency)
+                        ? Math.max(0, Math.min(100, frequency))
+                        : 0;
+
+                    return `
+                        <div class="protein-composition-item">
+                            <div class="protein-composition-label">
+                                <span>${escapeHtml(residue)}</span>
+                                <span>${escapeHtml(count)}</span>
+                            </div>
+                            <div
+                                class="protein-composition-track"
+                                role="img"
+                                aria-label="${escapeHtml(residue)}: ${escapeHtml(frequency)} percent"
+                            >
+                                <span
+                                    class="protein-composition-fill"
+                                    style="width: ${width}%"
+                                ></span>
+                            </div>
+                            <div class="protein-composition-value">
+                                <span>Frequency</span>
+                                <span>${escapeHtml(frequency)}%</span>
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        `;
+    };
+
     const sequenceSections = sequenceResults.map((sequence) => `
         <section class="results-note">
             <h4>${escapeHtml(sequence.sequence_id)}</h4>
@@ -756,10 +795,11 @@ function renderProteinAnalysis(payload) {
                 ["Ambiguous residues", sequence.ambiguous_count],
                 ["Stop residues", sequence.stop_count],
             ])}
-            <h5>Amino-acid composition</h5>
-            ${keyValueList(sequence.amino_acid_composition)}
-            <h5>Amino-acid frequencies (%)</h5>
-            ${keyValueList(sequence.amino_acid_frequencies)}
+            <h5>Amino-acid composition and frequency</h5>
+            ${compositionBars(
+                sequence.amino_acid_composition,
+                sequence.amino_acid_frequencies
+            )}
         </section>
     `).join("");
 
@@ -866,36 +906,57 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
     `).join("");
 
     const secondaryResults = analyses.secondary_structure || [];
-    const secondarySections = secondaryResults.map((item) => `
-        <section class="results-note">
-            <h4>${escapeHtml(item.sequence_id)}</h4>
-            ${metricCards([
-                ["Helix", `${item.helix_count} (${item.helix_percentage}%)`],
-                ["Sheet", `${item.sheet_count} (${item.sheet_percentage}%)`],
-                ["Coil", `${item.coil_count} (${item.coil_percentage}%)`],
-            ])}
-            <h5>Structure composition</h5>
-            ${keyValueList(item.structure_counts)}
-            <h5>Residue assignments</h5>
-            <div class="table-wrapper">
-                <table>
-                    <thead>
-                        <tr><th>Position</th><th>Amino acid</th><th>Assignment</th><th>Structure</th></tr>
-                    </thead>
-                    <tbody>
-                        ${item.residues.map((residue) => `
-                            <tr>
-                                <td>${escapeHtml(residue.position)}</td>
-                                <td>${escapeHtml(residue.amino_acid)}</td>
-                                <td>${escapeHtml(residue.assignment)}</td>
-                                <td>${escapeHtml(residue.structure)}</td>
-                            </tr>
-                        `).join("")}
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    `).join("");
+    const secondarySections = secondaryResults.map((item) => {
+        const helix = Math.max(0, Math.min(100, Number(item.helix_percentage) || 0));
+        const sheet = Math.max(0, Math.min(100, Number(item.sheet_percentage) || 0));
+        const coil = Math.max(0, Math.min(100, Number(item.coil_percentage) || 0));
+
+        return `
+            <section class="protein-sequence-card">
+                <h4>${escapeHtml(item.sequence_id)}</h4>
+                ${metricCards([
+                    ["Helix", `${item.helix_count} (${item.helix_percentage}%)`],
+                    ["Sheet", `${item.sheet_count} (${item.sheet_percentage}%)`],
+                    ["Coil", `${item.coil_count} (${item.coil_percentage}%)`],
+                ])}
+                <h5>Secondary-structure distribution</h5>
+                <div
+                    class="protein-structure-track"
+                    role="img"
+                    aria-label="Helix ${escapeHtml(item.helix_percentage)} percent, sheet ${escapeHtml(item.sheet_percentage)} percent, coil ${escapeHtml(item.coil_percentage)} percent"
+                >
+                    <span class="protein-structure-helix" style="width: ${helix}%"></span>
+                    <span class="protein-structure-sheet" style="width: ${sheet}%"></span>
+                    <span class="protein-structure-coil" style="width: ${coil}%"></span>
+                </div>
+                <div class="protein-structure-legend">
+                    <span><i class="protein-structure-helix"></i>Helix</span>
+                    <span><i class="protein-structure-sheet"></i>Sheet</span>
+                    <span><i class="protein-structure-coil"></i>Coil</span>
+                </div>
+                <details>
+                    <summary>View residue assignments (${item.residues.length})</summary>
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr><th>Position</th><th>Amino acid</th><th>Assignment</th><th>Structure</th></tr>
+                            </thead>
+                            <tbody>
+                                ${item.residues.map((residue) => `
+                                    <tr>
+                                        <td>${escapeHtml(residue.position)}</td>
+                                        <td>${escapeHtml(residue.amino_acid)}</td>
+                                        <td>${escapeHtml(residue.assignment)}</td>
+                                        <td>${escapeHtml(residue.structure)}</td>
+                                    </tr>
+                                `).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </section>
+        `;
+    }).join("");
 
     const errorSection = errors.length ? `
         <section class="results-note">
@@ -909,7 +970,34 @@ ${escapeHtml(item.aligned_sequence_2)}</pre>
         </section>
     ` : "";
 
+    const totalResidues = sequenceResults.reduce(
+        (total, item) => total + (Number(item.length) || 0),
+        0
+    );
+    const totalMotifMatches = motifResults.reduce(
+        (total, item) => total + (Number(item.total_matches) || 0),
+        0
+    );
+    const totalDomainHits = domainResults.reduce(
+        (total, item) => total + (Number(item.domain_count) || 0),
+        0
+    );
+    const overview = `
+        <section class="protein-results-overview">
+            <h4>Analysis overview</h4>
+            <p>${escapeHtml(payload.filename)} ·
+                ${escapeHtml(payload.record_count)} sequences analyzed</p>
+            ${metricCards([
+                ["Sequences", sequenceResults.length],
+                ["Total residues", totalResidues],
+                ["Motif matches", totalMotifMatches],
+                ["Domain hits", totalDomainHits],
+            ])}
+        </section>
+    `;
+
     container.innerHTML = `
+        ${overview}
         <p class="muted">
             File: ${escapeHtml(payload.filename)} ·
             Sequences analyzed: ${escapeHtml(payload.record_count)}
