@@ -14,6 +14,9 @@ DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_TIMEOUT = 120
 DEFAULT_OLLAMA_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
+DEFAULT_MAFFT_TIMEOUT = 120
+DEFAULT_MAFFT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+
 VALID_ENVIRONMENTS = {"development", "testing", "production"}
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
@@ -27,6 +30,9 @@ class Settings:
     log_level: str
     ollama_max_response_bytes: int = DEFAULT_OLLAMA_MAX_RESPONSE_BYTES
     ai_provider: str = DEFAULT_AI_PROVIDER
+    mafft_root: Path | None = None
+    mafft_timeout: int = DEFAULT_MAFFT_TIMEOUT
+    mafft_max_output_bytes: int = DEFAULT_MAFFT_MAX_OUTPUT_BYTES
 
 
 def load_settings(
@@ -92,6 +98,34 @@ def load_settings(
 
     if environment == "production" and "OLLAMA_BASE_URL" not in environ:
         raise ValueError("OLLAMA_BASE_URL must be explicitly configured in production.")
+    mafft_root_value = environ.get("MAFFT_ROOT", "").strip()
+    mafft_timeout_value = environ.get(
+        "MAFFT_TIMEOUT",
+        str(DEFAULT_MAFFT_TIMEOUT),
+    ).strip()
+    mafft_max_output_value = environ.get(
+        "MAFFT_MAX_OUTPUT_BYTES",
+        str(DEFAULT_MAFFT_MAX_OUTPUT_BYTES),
+    ).strip()
+
+    if not mafft_root_value and "MAFFT_ROOT" in environ:
+        raise ValueError("MAFFT_ROOT cannot be empty when explicitly configured.")
+
+    try:
+        mafft_timeout = int(mafft_timeout_value)
+    except ValueError as exc:
+        raise ValueError("MAFFT_TIMEOUT must be a positive integer.") from exc
+
+    if mafft_timeout <= 0:
+        raise ValueError("MAFFT_TIMEOUT must be a positive integer.")
+
+    try:
+        mafft_max_output_bytes = int(mafft_max_output_value)
+    except ValueError as exc:
+        raise ValueError("MAFFT_MAX_OUTPUT_BYTES must be a positive integer.") from exc
+
+    if mafft_max_output_bytes <= 0:
+        raise ValueError("MAFFT_MAX_OUTPUT_BYTES must be a positive integer.")
 
     return Settings(
         environment=environment,
@@ -101,6 +135,9 @@ def load_settings(
         log_level=log_level,
         ollama_max_response_bytes=max_response_bytes,
         ai_provider=ai_provider,
+        mafft_root=Path(mafft_root_value) if mafft_root_value else None,
+        mafft_timeout=mafft_timeout,
+        mafft_max_output_bytes=mafft_max_output_bytes,
     )
 
 

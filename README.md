@@ -375,6 +375,9 @@ Keep the generated secret private. Do not commit `.env` or production credential
 | `OLLAMA_MODEL` | Default model used for AI evaluation |
 | `OLLAMA_TIMEOUT` | Request timeout |
 | `LOG_LEVEL` | Application logging level |
+| `MAFFT_ROOT` | Optional path to the extracted MAFFT distribution |
+| `MAFFT_TIMEOUT` | Maximum MAFFT execution time in seconds (default: 120) |
+| `MAFFT_MAX_OUTPUT_BYTES` | Maximum captured MAFFT alignment output size (default: 10485760) |
 | `DATABASE_URL` | Database connection string |
 | `JWT_SECRET_KEY` | Secret used to sign API access tokens |
 
@@ -384,6 +387,87 @@ Use `.env.example` to document configuration without exposing local credentials 
 
 ---
 
+## Multiple-Sequence Alignment
+
+The toolkit supports nucleotide multiple-sequence alignment (MSA) through
+[MAFFT](https://mafft.cbrc.jp/alignment/software/). This is separate from
+the toolkit's pairwise sequence alignment functionality.
+
+MAFFT is an optional external dependency. To use MSA, download and extract
+a compatible MAFFT distribution, then configure its installation directory
+through `MAFFT_ROOT`.
+
+Example development configuration:
+
+```dotenv
+MAFFT_ROOT=C:\tools\mafft-win
+MAFFT_TIMEOUT=120
+MAFFT_MAX_OUTPUT_BYTES=10485760
+```
+
+The MAFFT settings are:
+
+- `MAFFT_ROOT`: Path to the extracted MAFFT distribution. The installation
+  must contain `usr/bin/bash.exe`, `usr/bin/mafft`, and `usr/lib/mafft`.
+- `MAFFT_TIMEOUT`: Maximum execution time in seconds. Defaults to 120.
+- `MAFFT_MAX_OUTPUT_BYTES`: Maximum alignment output captured by the toolkit.
+  Defaults to 10 MiB.
+
+When MAFFT is not configured, the rest of the toolkit remains usable.
+MSA operations require a valid MAFFT installation.
+
+### Python usage
+
+Use `align_multiple_sequences` to align nucleotide sequences supplied
+directly in Python:
+
+```python
+from bio_toolkit.config import load_settings
+from bio_toolkit.multiple_alignment_analyzer import align_multiple_sequences
+
+settings = load_settings()
+
+sequences = [
+    ("reference", "ATGCCGTAGC"),
+    ("sample_1", "ATGACCGTAGC"),
+    ("sample_2", "ATGCCGTAGC"),
+]
+
+result = align_multiple_sequences(
+    sequences,
+    mafft_root=settings.mafft_root,
+    timeout=settings.mafft_timeout,
+    max_output_bytes=settings.mafft_max_output_bytes,
+)
+
+print(result["aligned_sequences"])
+print(result["consensus_sequence"])
+print(result["conserved_positions"])
+print(result["variable_positions"])
+print(result["gap_positions"])
+```
+
+For FASTA input files, use `align_fasta`:
+
+```python
+from bio_toolkit.config import load_settings
+from bio_toolkit.multiple_alignment_analyzer import align_fasta
+
+settings = load_settings()
+
+result = align_fasta(
+    "sequences.fasta",
+    mafft_root=settings.mafft_root,
+    timeout=settings.mafft_timeout,
+    max_output_bytes=settings.mafft_max_output_bytes,
+)
+```
+
+The analysis includes aligned and original sequences, an IUPAC consensus
+sequence, conserved and variable positions, gap statistics, per-sequence
+gap counts, and per-column residue statistics. Positions are 1-based.
+
+---
 ## Web Interface and REST API
 
 The toolkit includes a browser-based interface served directly by the FastAPI application.

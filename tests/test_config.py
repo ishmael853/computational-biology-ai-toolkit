@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 
 from bio_toolkit.config import (
+    DEFAULT_MAFFT_MAX_OUTPUT_BYTES,
+    DEFAULT_MAFFT_TIMEOUT,
     DEFAULT_OLLAMA_MAX_RESPONSE_BYTES,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_TIMEOUT,
@@ -158,3 +160,42 @@ def test_load_settings_accepts_custom_log_level():
 def test_load_settings_rejects_invalid_log_level(log_level):
     with pytest.raises(ValueError, match="LOG_LEVEL"):
         load_settings(environ={"LOG_LEVEL": log_level})
+
+
+def test_load_settings_uses_mafft_defaults():
+    settings = load_settings(environ={})
+
+    assert settings.mafft_root is None
+    assert settings.mafft_timeout == DEFAULT_MAFFT_TIMEOUT
+    assert settings.mafft_max_output_bytes == DEFAULT_MAFFT_MAX_OUTPUT_BYTES
+
+
+def test_load_settings_accepts_mafft_configuration(tmp_path):
+    settings = load_settings(
+        environ={
+            "MAFFT_ROOT": str(tmp_path),
+            "MAFFT_TIMEOUT": "60",
+            "MAFFT_MAX_OUTPUT_BYTES": "2048",
+        }
+    )
+
+    assert settings.mafft_root == tmp_path
+    assert settings.mafft_timeout == 60
+    assert settings.mafft_max_output_bytes == 2048
+
+
+@pytest.mark.parametrize("value", ["", "invalid", "0", "-1", "1.5"])
+def test_load_settings_rejects_invalid_mafft_timeout(value):
+    with pytest.raises(ValueError, match="MAFFT_TIMEOUT"):
+        load_settings(environ={"MAFFT_TIMEOUT": value})
+
+
+@pytest.mark.parametrize("value", ["invalid", "0", "-1", "1.5", ""])
+def test_load_settings_rejects_invalid_mafft_output_limit(value):
+    with pytest.raises(ValueError, match="MAFFT_MAX_OUTPUT_BYTES"):
+        load_settings(environ={"MAFFT_MAX_OUTPUT_BYTES": value})
+
+
+def test_load_settings_rejects_empty_mafft_root():
+    with pytest.raises(ValueError, match="MAFFT_ROOT"):
+        load_settings(environ={"MAFFT_ROOT": " "})
