@@ -19,6 +19,7 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Environment Configuration](#environment-configuration)
+- [K-mer Analysis](#k-mer-analysis)
 - [Web Interface and REST API](#web-interface-and-rest-api)
 - [Database and Experiment Persistence](#database-and-experiment-persistence)
 - [Background Worker](#background-worker)
@@ -73,6 +74,7 @@ The platform also provides persistent experiment management through a database-b
 |---|---|
 | Scientific validation | Tests candidate scientific algorithms against reference results |
 | DNA GC-content evaluation | Evaluates DNA sequences, including supported IUPAC ambiguity symbols |
+| K-mer analysis | Counts overlapping nucleotide k-mers, analyzes multiple k values, and compares k-mer profiles |
 | AI benchmarking | Evaluates model-generated responses against expected scientific answers |
 | Provider abstraction | Separates benchmark logic from provider-specific implementation |
 | Model comparison | Compares multiple AI benchmark reports |
@@ -468,6 +470,93 @@ sequence, conserved and variable positions, gap statistics, per-sequence
 gap counts, and per-column residue statistics. Positions are 1-based.
 
 ---
+## K-mer Analysis
+
+The toolkit supports k-mer analysis for DNA sequences through
+`bio_toolkit.kmer_analyzer`. K-mers are contiguous subsequences of a
+specified length. Windows overlap by default, so every valid starting
+position contributes to the count.
+
+The implementation supports:
+
+- Counting overlapping k-mers for a specified k.
+- Analyzing multiple k values for the same sequence.
+- Generating k-mer profiles from individual FASTA records.
+- Reporting total, unique, and repeated k-mers.
+- Reporting k-mer frequencies as percentages.
+- Optional reverse-complement canonicalization, which treats a k-mer
+  and its reverse complement as the same representation.
+- Comparing profiles using Jaccard similarity over distinct k-mer sets.
+
+Supported IUPAC DNA symbols are accepted and treated as literal symbols
+when constructing k-mers. They are not expanded into all possible
+nucleotide combinations.
+
+### Python usage
+
+Import the public functions directly from `bio_toolkit`:
+
+```python
+from bio_toolkit import (
+    analyze_kmer_fasta,
+    analyze_kmer_sizes,
+    analyze_kmers,
+    compare_kmer_profiles,
+    count_kmers,
+)
+
+sequence = "ATATATGC"
+
+# Count overlapping k-mers.
+counts = count_kmers(sequence, k=3)
+print(counts)
+
+# Generate a detailed profile.
+profile = analyze_kmers(
+    sequence_id="sample_1",
+    sequence=sequence,
+    k=3,
+)
+print(profile["counts"])
+print(profile["frequencies"])
+print(profile["repeated"])
+
+# Analyze multiple k values.
+profiles = analyze_kmer_sizes(
+    sequence_id="sample_1",
+    sequence=sequence,
+    k_values=[2, 3, 4],
+)
+
+# Analyze every record in a FASTA file.
+fasta_profiles = analyze_kmer_fasta(
+    "sequences.fasta",
+    k=3,
+)
+
+# Compare two profiles.
+comparison = compare_kmer_profiles(
+    profiles[0],
+    analyze_kmers(
+        sequence_id="sample_2",
+        sequence="ATATCGGC",
+        k=2,
+    ),
+)
+print(comparison["jaccard_similarity"])
+```
+
+The profile includes sequence metadata, k, canonicalization status,
+total and unique k-mer counts, repeated k-mers, counts, and frequencies.
+Jaccard similarity compares the distinct k-mer sets of two compatible
+profiles.
+
+Input validation rejects empty or invalid sequences, non-positive k
+values, and k values longer than the sequence. Profile comparisons
+require matching k values and canonicalization settings.
+
+---
+
 ## Web Interface and REST API
 
 The toolkit includes a browser-based interface served directly by the FastAPI application.
