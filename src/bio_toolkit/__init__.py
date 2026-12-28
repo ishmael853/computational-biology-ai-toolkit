@@ -17,6 +17,15 @@ from bio_toolkit.logging_config import configure_logging as configure_logging
 from bio_toolkit.ollama_benchmark_runner import (
     run_ollama_benchmark as run_ollama_benchmark,
 )
+from bio_toolkit.orf_analyzer import (
+    analyze_orfs as analyze_orfs,
+)
+from bio_toolkit.orf_analyzer import (
+    analyze_orfs_fasta as analyze_orfs_fasta,
+)
+from bio_toolkit.orf_analyzer import (
+    find_open_reading_frames as find_open_reading_frames,
+)
 from bio_toolkit.protein_secondary_structure import (
     analyze_protein_secondary_structure,
     analyze_protein_secondary_structure_fasta,
@@ -53,6 +62,8 @@ __all__ = [
     "analyze_kmer_fasta",
     "analyze_kmer_sizes",
     "analyze_kmers",
+    "analyze_orfs",
+    "analyze_orfs_fasta",
     "analyze_protein_secondary_structure",
     "analyze_protein_secondary_structure_fasta",
     "analyze_rna_secondary_structure",
@@ -64,6 +75,7 @@ __all__ = [
     "compare_kmer_profiles",
     "configure_logging",
     "count_kmers",
+    "find_open_reading_frames",
     "load_expression_matrix",
     "parse_dot_bracket",
     "run_ollama_benchmark",

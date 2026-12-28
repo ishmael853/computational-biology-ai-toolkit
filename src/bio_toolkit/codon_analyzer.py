@@ -9,7 +9,7 @@ VALID_DNA_BASES = set("ATGC")
 DNA_CODONS = tuple("".join(codon) for codon in product("TCAG", repeat=3))
 
 
-def _get_codon_table(table):
+def _get_codon_table(table: int | str) -> CodonTable.NCBICodonTableDNA:
     if isinstance(table, bool):
         raise ValueError("Invalid genetic code table.")
 

@@ -23,6 +23,7 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Transcriptomics Analysis](#transcriptomics-analysis)
 - [Protein Secondary Structure Analysis](#protein-secondary-structure-analysis)
 - [RNA Secondary Structure Analysis](#rna-secondary-structure-analysis)
+- [Open Reading Frame Analysis](#open-reading-frame-analysis)
 - [Web Interface and REST API](#web-interface-and-rest-api)
 - [Database and Experiment Persistence](#database-and-experiment-persistence)
 - [Background Worker](#background-worker)
@@ -81,6 +82,7 @@ The platform also provides persistent experiment management through a database-b
 | Transcriptomics analysis | Loads gene-level RNA-seq count matrices, calculates TPM and FPKM, summarizes expression, and calculates descriptive log2 fold changes |
 | Protein secondary structure analysis | Analyzes supplied DSSP assignments and calculates helix, sheet, and coil composition |
 | RNA secondary structure analysis | Validates RNA sequences and supplied dot-bracket structures, identifies stems and hairpin loops, and reports pairing statistics |
+| Open reading frame analysis | Identifies complete ORFs across six reading frames, supports genetic-code selection, and analyzes FASTA sequences |
 | AI benchmarking | Evaluates model-generated responses against expected scientific answers |
 | Provider abstraction | Separates benchmark logic from provider-specific implementation |
 | Model comparison | Compares multiple AI benchmark reports |
@@ -715,6 +717,53 @@ Available package-level functions:
 - `analyze_rna_stems(structure)` — identifies contiguous stems and terminal hairpin loops.
 - `analyze_rna_secondary_structure(sequence_id, sequence, structure)` — produces an integrated report with paired and unpaired percentages, canonical and wobble pair counts, stems, and hairpin-loop statistics.
 
+## Open Reading Frame Analysis
+
+The ORF analysis module identifies complete protein-coding open reading frames in DNA sequences. It scans all three forward reading frames and all three reverse-complement reading frames.
+
+Features include:
+
+- Six-frame ORF detection across both DNA strands.
+- Support for NCBI genetic code tables by numeric identifier or supported table name.
+- Configurable minimum ORF length in amino-acid residues, excluding the terminal stop codon.
+- Retention of nested ORFs.
+- Translation of ambiguous codons as `X`.
+- FASTA batch analysis.
+- Zero-based, half-open nucleotide coordinates relative to the original input sequence.
+
+The reported nucleotide sequence includes the terminal stop codon, while the translated protein sequence excludes it. Only complete ORFs with a recognized start codon and an in-frame stop codon are reported.
+
+### Python usage
+
+```python
+from bio_toolkit import find_open_reading_frames, analyze_orfs, analyze_orfs_fasta
+
+sequence = "ATGGCTTAA"
+orfs = find_open_reading_frames(sequence, min_orf_length=1, table=1)
+result = analyze_orfs(
+    sequence_id="coding_sequence_1", sequence=sequence, min_orf_length=1, table=1
+)
+batch_results = analyze_orfs_fasta("sequences.fasta", min_orf_length=10, table=1)
+```
+
+The analysis reports sequence identifiers, strand, reading frame, start and end coordinates, start and stop codons, nucleotide and protein sequences, and ORF lengths.
+
+### REST API
+
+Authenticated endpoint:
+
+```text
+POST /api/v1/orfs/analyze
+```
+
+Submit a multipart form containing:
+
+- `file` — FASTA file.
+- `min_orf_length` — minimum protein length in amino-acid residues (default: `1`).
+- `table` — NCBI genetic code table identifier or supported name (default: `1`).
+
+The endpoint is restricted to administrator and researcher roles. It validates uploaded FASTA records and returns the ORF analysis for each sequence.
+
 ## Web Interface and REST API
 
 The toolkit includes a browser-based interface served directly by the FastAPI application.
@@ -779,6 +828,7 @@ Principal endpoints include:
 | `POST` | `/api/v1/experiments/{experiment_id}/runs` | Create an experiment run |
 | `GET` | `/api/v1/experiments/{experiment_id}/runs` | List experiment runs |
 | `GET` | `/api/v1/experiments/{experiment_id}/comparison` | Compare completed experiment runs |
+| `POST` | `/api/v1/orfs/analyze` | Analyze FASTA sequences for open reading frames |
 
 See the interactive API documentation at `/docs` for request schemas, response formats, and available operations.
 

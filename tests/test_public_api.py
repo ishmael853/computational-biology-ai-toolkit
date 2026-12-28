@@ -9,6 +9,9 @@ def test_public_api_exports_expected_functions():
     assert callable(bio_toolkit.check_provider_readiness)
     assert callable(bio_toolkit.count_kmers)
     assert callable(bio_toolkit.analyze_kmers)
+    assert callable(bio_toolkit.analyze_orfs)
+    assert callable(bio_toolkit.analyze_orfs_fasta)
+    assert callable(bio_toolkit.find_open_reading_frames)
     assert callable(bio_toolkit.analyze_kmer_sizes)
     assert callable(bio_toolkit.analyze_kmer_fasta)
     assert callable(bio_toolkit.compare_kmer_profiles)
@@ -36,6 +39,8 @@ def test_public_api_defines_all_exports():
         "analyze_kmer_fasta",
         "analyze_kmer_sizes",
         "analyze_kmers",
+        "analyze_orfs",
+        "analyze_orfs_fasta",
         "analyze_protein_secondary_structure",
         "analyze_protein_secondary_structure_fasta",
         "analyze_rna_secondary_structure",
@@ -47,6 +52,7 @@ def test_public_api_defines_all_exports():
         "compare_kmer_profiles",
         "configure_logging",
         "count_kmers",
+        "find_open_reading_frames",
         "load_expression_matrix",
         "parse_dot_bracket",
         "run_ollama_benchmark",

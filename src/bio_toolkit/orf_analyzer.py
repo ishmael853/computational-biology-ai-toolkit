@@ -1,103 +1,149 @@
+"""Six-frame open reading frame (ORF) detection and analysis."""
+
+from pathlib import Path
+
+from Bio import SeqIO
+from Bio.Data import CodonTable
 from Bio.Seq import Seq
 
-from bio_toolkit.sequence_analyzer import VALID_DNA_SYMBOLS, reverse_complement
+from bio_toolkit.codon_analyzer import _get_codon_table
+from bio_toolkit.sequence_analyzer import reverse_complement
 
-START_CODON = "ATG"
-STOP_CODONS = {"TAA", "TAG", "TGA"}
+_VALID_DNA_SYMBOLS = set("ATGCRYSWKMBDHVN")
 
 
-def _normalize_dna_sequence(sequence):
+def _normalize_sequence(sequence: str | Seq) -> str:
     if not isinstance(sequence, (str, Seq)):
         raise TypeError("sequence must be a string or Bio.Seq.Seq object.")
-
     normalized = str(sequence).upper().strip()
-
     if not normalized:
         raise ValueError("DNA sequence cannot be empty.")
-
-    if any(character.isspace() for character in normalized):
-        raise ValueError("DNA sequence cannot contain internal whitespace.")
-
-    invalid = set(normalized) - VALID_DNA_SYMBOLS
+    invalid = set(normalized) - _VALID_DNA_SYMBOLS
     if invalid:
         raise ValueError(f"Invalid DNA characters: {', '.join(sorted(invalid))}")
-
     return normalized
 
 
-def _find_orfs_in_frame(sequence, frame, strand, original_length):
-    results = []
-    active_starts = []
-
-    for position in range(frame, len(sequence) - 2, 3):
-        codon = sequence[position : position + 3]
-
-        if codon == START_CODON:
-            active_starts.append(position)
-
-        elif codon in STOP_CODONS:
-            for start in active_starts:
-                coding_sequence = sequence[start:position]
-                protein = str(Seq(coding_sequence).translate())
-
-                oriented_start = start + 1
-                oriented_end = position + 3
-
-                if strand == "+":
-                    genomic_start = oriented_start
-                    genomic_end = oriented_end
-                else:
-                    genomic_start = original_length - oriented_end + 1
-                    genomic_end = original_length - oriented_start + 1
-
-                results.append(
-                    {
-                        "start": genomic_start,
-                        "end": genomic_end,
-                        "strand": strand,
-                        "frame": frame + 1 if strand == "+" else -(frame + 1),
-                        "length_nt": oriented_end - oriented_start + 1,
-                        "length_aa": len(protein),
-                        "start_codon": START_CODON,
-                        "stop_codon": codon,
-                        "nucleotide_sequence": sequence[start : position + 3],
-                        "protein_sequence": protein,
-                    }
-                )
-
-            active_starts.clear()
-
-    return results
+def _translate_orf(
+    coding_sequence: str, codon_table: CodonTable.NCBICodonTableDNA
+) -> str:
+    """Translate an ORF's coding sequence, using X for ambiguous codons."""
+    protein = ["M"]
+    forward_table = codon_table.forward_table
+    for index in range(3, len(coding_sequence), 3):
+        codon = coding_sequence[index : index + 3]
+        protein.append(forward_table.get(codon, "X"))
+    return "".join(protein)
 
 
-def find_open_reading_frames(sequence):
-    """Find complete ORFs across all six DNA reading frames.
+def find_open_reading_frames(
+    sequence: str | Seq,
+    min_orf_length: int = 1,
+    table: int | str = 1,
+) -> list[dict]:
+    """Find complete ORFs in all six frames.
 
-    Coordinates are 1-based and inclusive, relative to the original
-    input sequence. Nested ORFs sharing a stop codon are retained.
+    Coordinates are zero-based, half-open intervals on the original sequence.
+    The nucleotide sequence includes the terminal stop codon; protein sequence
+    excludes it. ``min_orf_length`` is measured in amino-acid residues.
+    Nested start sites are retained. Incomplete ORFs are not reported.
     """
-    normalized = _normalize_dna_sequence(sequence)
-    reverse = reverse_complement(normalized)
+    normalized = _normalize_sequence(sequence)
+    if isinstance(min_orf_length, bool) or not isinstance(min_orf_length, int):
+        raise TypeError("min_orf_length must be an integer.")
+    if min_orf_length < 1:
+        raise ValueError("min_orf_length must be at least 1.")
 
-    results = []
+    codon_table = _get_codon_table(table)
+    start_codons = set(codon_table.start_codons)
+    stop_codons = set(codon_table.stop_codons)
+    sequence_length = len(normalized)
+    results: list[dict] = []
 
-    for strand, oriented_sequence in (("+", normalized), ("-", reverse)):
-        for frame in range(3):
-            results.extend(
-                _find_orfs_in_frame(
-                    oriented_sequence,
-                    frame,
-                    strand,
-                    len(normalized),
-                )
-            )
+    strands = (
+        ("+", normalized),
+        ("-", reverse_complement(normalized)),
+    )
+    for strand, oriented in strands:
+        for offset in range(3):
+            active_starts: list[int] = []
+            for position in range(offset, len(oriented) - 2, 3):
+                codon = oriented[position : position + 3]
+                if codon in start_codons:
+                    active_starts.append(position)
+                if codon not in stop_codons:
+                    continue
+
+                end = position + 3
+                for start in active_starts:
+                    protein_length = (position - start) // 3
+                    if protein_length < min_orf_length:
+                        continue
+                    orf_sequence = oriented[start:end]
+                    if strand == "+":
+                        genomic_start, genomic_end = start, end
+                    else:
+                        genomic_start = sequence_length - end
+                        genomic_end = sequence_length - start
+                    results.append(
+                        {
+                            "start": genomic_start,
+                            "end": genomic_end,
+                            "length": end - start,
+                            "protein_length": protein_length,
+                            "strand": strand,
+                            "frame": offset + 1 if strand == "+" else -(offset + 1),
+                            "start_codon": orf_sequence[:3],
+                            "stop_codon": orf_sequence[-3:],
+                            "nucleotide_sequence": orf_sequence,
+                            "protein_sequence": _translate_orf(
+                                orf_sequence[:-3], codon_table
+                            ),
+                            "genetic_code": codon_table.id,
+                        }
+                    )
+                active_starts.clear()
 
     return sorted(
         results,
-        key=lambda orf: (
-            orf["start"],
-            orf["end"],
-            orf["strand"],
-            orf["frame"],
-        ),
+        key=lambda item: (item["start"], item["end"], item["strand"]),
     )
+
+
+def analyze_orfs(
+    sequence_id: str,
+    sequence: str | Seq,
+    min_orf_length: int = 1,
+    table: int | str = 1,
+) -> dict:
+    """Analyze one sequence and return ORFs with summary metadata."""
+    if not isinstance(sequence_id, str) or not sequence_id.strip():
+        raise ValueError("sequence_id must be a non-empty string.")
+    normalized = _normalize_sequence(sequence)
+    codon_table = _get_codon_table(table)
+    orfs = find_open_reading_frames(normalized, min_orf_length, table)
+    for orf in orfs:
+        orf["sequence_id"] = sequence_id
+    return {
+        "sequence_id": sequence_id,
+        "sequence_length": len(normalized),
+        "orf_count": len(orfs),
+        "genetic_code": codon_table.id,
+        "minimum_orf_length": min_orf_length,
+        "orfs": orfs,
+    }
+
+
+def analyze_orfs_fasta(
+    file_path: str | Path,
+    min_orf_length: int = 1,
+    table: int | str = 1,
+) -> list[dict]:
+    """Analyze all records in a FASTA file."""
+    results = [
+        analyze_orfs(record.id, record.seq, min_orf_length, table)
+        for record in SeqIO.parse(file_path, "fasta")
+    ]
+    if not results:
+        raise ValueError("No FASTA sequences found.")
+    return results
