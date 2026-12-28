@@ -21,6 +21,7 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Environment Configuration](#environment-configuration)
 - [K-mer Analysis](#k-mer-analysis)
 - [Transcriptomics Analysis](#transcriptomics-analysis)
+- [Protein Secondary Structure Analysis](#protein-secondary-structure-analysis)
 - [Web Interface and REST API](#web-interface-and-rest-api)
 - [Database and Experiment Persistence](#database-and-experiment-persistence)
 - [Background Worker](#background-worker)
@@ -77,6 +78,7 @@ The platform also provides persistent experiment management through a database-b
 | DNA GC-content evaluation | Evaluates DNA sequences, including supported IUPAC ambiguity symbols |
 | K-mer analysis | Counts overlapping nucleotide k-mers, analyzes multiple k values, and compares k-mer profiles |
 | Transcriptomics analysis | Loads gene-level RNA-seq count matrices, calculates TPM and FPKM, summarizes expression, and calculates descriptive log2 fold changes |
+| Protein secondary structure analysis | Analyzes supplied DSSP assignments and calculates helix, sheet, and coil composition |
 | AI benchmarking | Evaluates model-generated responses against expected scientific answers |
 | Provider abstraction | Separates benchmark logic from provider-specific implementation |
 | Model comparison | Compares multiple AI benchmark reports |
@@ -649,6 +651,56 @@ be interpreted as substitutes for a validated statistical RNA-seq
 differential-expression method.
 
 ---
+
+## Protein Secondary Structure Analysis
+
+The protein secondary structure module analyzes externally supplied DSSP
+assignments against protein sequences. It reports residue-level classifications
+and the structural composition of each protein.
+
+### DSSP assignment groups
+
+| DSSP codes | Structural class |
+|---|---|
+| H, G, I | Helix |
+| E, B | Beta sheet |
+| T, S, C, `-`, space | Coil |
+
+The module validates amino acid sequences, DSSP assignment characters, and
+sequence-to-assignment length consistency. FASTA batch analysis requires an
+assignment string for every FASTA record ID.
+
+### Python usage
+
+The following example demonstrates the public API. The FASTA file must
+contain a record with the ID `protein_1`.
+
+```python
+from bio_toolkit import (
+    analyze_protein_secondary_structure,
+    analyze_protein_secondary_structure_fasta,
+)
+
+sequence = "MKTAYIAKQRQISFVK"
+assignments = "HHHHEEECCCCCHHHH"
+
+result = analyze_protein_secondary_structure(
+    sequence_id="protein_1",
+    sequence=sequence,
+    assignments=assignments,
+)
+
+print(result["structure_counts"])
+print(result["structure_percentages"])
+
+batch_results = analyze_protein_secondary_structure_fasta(
+    "proteins.fasta",
+    {"protein_1": assignments},
+)
+```
+
+This module analyzes supplied DSSP assignments; it does not predict
+protein secondary structure or generate DSSP assignments.
 
 ## Web Interface and REST API
 

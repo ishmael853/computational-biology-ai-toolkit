@@ -17,6 +17,10 @@ from bio_toolkit.logging_config import configure_logging as configure_logging
 from bio_toolkit.ollama_benchmark_runner import (
     run_ollama_benchmark as run_ollama_benchmark,
 )
+from bio_toolkit.protein_secondary_structure import (
+    analyze_protein_secondary_structure,
+    analyze_protein_secondary_structure_fasta,
+)
 from bio_toolkit.provider_factory import (
     check_provider_readiness as check_provider_readiness,
 )
@@ -43,6 +47,8 @@ __all__ = [
     "analyze_kmer_fasta",
     "analyze_kmer_sizes",
     "analyze_kmers",
+    "analyze_protein_secondary_structure",
+    "analyze_protein_secondary_structure_fasta",
     "calculate_fpkm",
     "calculate_log2_fold_change",
     "calculate_tpm",

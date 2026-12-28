@@ -12,6 +12,8 @@ def test_public_api_exports_expected_functions():
     assert callable(bio_toolkit.analyze_kmer_sizes)
     assert callable(bio_toolkit.analyze_kmer_fasta)
     assert callable(bio_toolkit.compare_kmer_profiles)
+    assert callable(bio_toolkit.analyze_protein_secondary_structure)
+    assert callable(bio_toolkit.analyze_protein_secondary_structure_fasta)
     assert callable(bio_toolkit.load_expression_matrix)
     assert callable(bio_toolkit.calculate_tpm)
     assert callable(bio_toolkit.calculate_fpkm)
@@ -30,6 +32,8 @@ def test_public_api_defines_all_exports():
         "analyze_kmer_fasta",
         "analyze_kmer_sizes",
         "analyze_kmers",
+        "analyze_protein_secondary_structure",
+        "analyze_protein_secondary_structure_fasta",
         "calculate_fpkm",
         "calculate_log2_fold_change",
         "calculate_tpm",
