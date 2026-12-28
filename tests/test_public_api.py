@@ -14,6 +14,10 @@ def test_public_api_exports_expected_functions():
     assert callable(bio_toolkit.compare_kmer_profiles)
     assert callable(bio_toolkit.analyze_protein_secondary_structure)
     assert callable(bio_toolkit.analyze_protein_secondary_structure_fasta)
+    assert callable(bio_toolkit.analyze_rna_secondary_structure)
+    assert callable(bio_toolkit.analyze_rna_stems)
+    assert callable(bio_toolkit.parse_dot_bracket)
+    assert callable(bio_toolkit.validate_rna_structure)
     assert callable(bio_toolkit.load_expression_matrix)
     assert callable(bio_toolkit.calculate_tpm)
     assert callable(bio_toolkit.calculate_fpkm)
@@ -34,6 +38,8 @@ def test_public_api_defines_all_exports():
         "analyze_kmers",
         "analyze_protein_secondary_structure",
         "analyze_protein_secondary_structure_fasta",
+        "analyze_rna_secondary_structure",
+        "analyze_rna_stems",
         "calculate_fpkm",
         "calculate_log2_fold_change",
         "calculate_tpm",
@@ -42,5 +48,7 @@ def test_public_api_defines_all_exports():
         "configure_logging",
         "count_kmers",
         "load_expression_matrix",
+        "parse_dot_bracket",
         "run_ollama_benchmark",
+        "validate_rna_structure",
     ]

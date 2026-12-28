@@ -138,7 +138,7 @@ def test_readiness_reports_http_error(
         url=f"{BASE_URL}/api/tags",
         code=500,
         msg="Internal Server Error",
-        hdrs=None,
+        hdrs=MagicMock(),  # type: ignore[arg-type]
         fp=None,
     )
 

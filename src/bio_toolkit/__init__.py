@@ -25,6 +25,12 @@ from bio_toolkit.provider_factory import (
     check_provider_readiness as check_provider_readiness,
 )
 from bio_toolkit.provider_interface import ProviderReadiness as ProviderReadiness
+from bio_toolkit.rna_secondary_structure import (
+    analyze_rna_secondary_structure,
+    analyze_rna_stems,
+    parse_dot_bracket,
+    validate_rna_structure,
+)
 from bio_toolkit.transcriptomics_analyzer import (
     analyze_gene_expression as analyze_gene_expression,
 )
@@ -49,6 +55,8 @@ __all__ = [
     "analyze_kmers",
     "analyze_protein_secondary_structure",
     "analyze_protein_secondary_structure_fasta",
+    "analyze_rna_secondary_structure",
+    "analyze_rna_stems",
     "calculate_fpkm",
     "calculate_log2_fold_change",
     "calculate_tpm",
@@ -57,5 +65,7 @@ __all__ = [
     "configure_logging",
     "count_kmers",
     "load_expression_matrix",
+    "parse_dot_bracket",
     "run_ollama_benchmark",
+    "validate_rna_structure",
 ]
