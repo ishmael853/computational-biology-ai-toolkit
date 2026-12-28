@@ -20,6 +20,7 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Installation](#installation)
 - [Environment Configuration](#environment-configuration)
 - [K-mer Analysis](#k-mer-analysis)
+- [Transcriptomics Analysis](#transcriptomics-analysis)
 - [Web Interface and REST API](#web-interface-and-rest-api)
 - [Database and Experiment Persistence](#database-and-experiment-persistence)
 - [Background Worker](#background-worker)
@@ -75,6 +76,7 @@ The platform also provides persistent experiment management through a database-b
 | Scientific validation | Tests candidate scientific algorithms against reference results |
 | DNA GC-content evaluation | Evaluates DNA sequences, including supported IUPAC ambiguity symbols |
 | K-mer analysis | Counts overlapping nucleotide k-mers, analyzes multiple k values, and compares k-mer profiles |
+| Transcriptomics analysis | Loads gene-level RNA-seq count matrices, calculates TPM and FPKM, summarizes expression, and calculates descriptive log2 fold changes |
 | AI benchmarking | Evaluates model-generated responses against expected scientific answers |
 | Provider abstraction | Separates benchmark logic from provider-specific implementation |
 | Model comparison | Compares multiple AI benchmark reports |
@@ -554,6 +556,97 @@ profiles.
 Input validation rejects empty or invalid sequences, non-positive k
 values, and k values longer than the sequence. Profile comparisons
 require matching k values and canonicalization settings.
+
+---
+
+## Transcriptomics Analysis
+
+The toolkit provides gene-level RNA-seq expression analysis through
+`bio_toolkit.transcriptomics_analyzer`. Rows represent genes and columns
+represent samples.
+
+Supported functionality includes:
+
+- Loading gene-level RNA-seq count matrices from CSV, TSV, or TXT files.
+- Validating gene identifiers, sample names, and raw count values.
+- Calculating Transcripts Per Million (TPM).
+- Calculating Fragments Per Kilobase of transcript per Million mapped reads (FPKM).
+- Summarizing gene expression across samples.
+- Calculating descriptive log2 fold changes between two sample groups.
+
+### Input data
+
+The expression matrix must contain a `gene_id` column by default, followed
+by one column per sample. Sample values must be finite, nonnegative integer
+raw counts. The loader infers the delimiter from the file extension; an
+alternative single-character delimiter can be supplied explicitly.
+
+TPM and FPKM calculations require gene lengths in base pairs. Gene lengths
+must be positive, finite numeric values and must cover exactly the genes
+in the expression matrix.
+
+### Python usage
+
+Import the public functions directly from `bio_toolkit`:
+
+```python
+import pandas as pd
+
+from bio_toolkit import (
+    analyze_gene_expression,
+    calculate_fpkm,
+    calculate_log2_fold_change,
+    calculate_tpm,
+    load_expression_matrix,
+)
+
+# Load a gene-level raw count matrix.
+counts = load_expression_matrix("counts.csv")
+
+# Supply gene lengths in base pairs, indexed by gene identifier.
+gene_lengths = pd.Series(
+    {
+        "GENE1": 1500,
+        "GENE2": 2200,
+    },
+    name="length_bp",
+)
+
+# Normalize the raw counts.
+tpm = calculate_tpm(counts, gene_lengths)
+fpkm = calculate_fpkm(counts, gene_lengths)
+
+# Summarize expression across samples.
+summary = analyze_gene_expression(tpm)
+
+# Compare treated samples against control samples.
+fold_changes = calculate_log2_fold_change(
+    tpm,
+    condition_a_samples=["control_1", "control_2"],
+    condition_b_samples=["treated_1", "treated_2"],
+)
+```
+
+The gene identifiers in the example gene-length mapping must match the
+identifiers in the loaded count matrix. In a real analysis, provide the
+complete gene-length mapping for the dataset.
+
+### Interpreting log2 fold change
+
+The log2 fold-change function compares the mean expression of condition B
+against condition A:
+
+`log2((mean_condition_b + pseudocount) / (mean_condition_a + pseudocount))`
+
+The default pseudocount is `1.0`. A positive value indicates higher mean
+expression in condition B, while a negative value indicates lower mean
+expression in condition B.
+
+This calculation is descriptive. It does not perform statistical
+differential-expression testing and does not produce p-values or
+adjusted p-values. TPM, FPKM, and descriptive fold changes should not
+be interpreted as substitutes for a validated statistical RNA-seq
+differential-expression method.
 
 ---
 

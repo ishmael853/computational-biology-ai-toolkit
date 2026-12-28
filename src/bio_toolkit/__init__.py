@@ -21,15 +21,35 @@ from bio_toolkit.provider_factory import (
     check_provider_readiness as check_provider_readiness,
 )
 from bio_toolkit.provider_interface import ProviderReadiness as ProviderReadiness
+from bio_toolkit.transcriptomics_analyzer import (
+    analyze_gene_expression as analyze_gene_expression,
+)
+from bio_toolkit.transcriptomics_analyzer import (
+    calculate_fpkm as calculate_fpkm,
+)
+from bio_toolkit.transcriptomics_analyzer import (
+    calculate_log2_fold_change as calculate_log2_fold_change,
+)
+from bio_toolkit.transcriptomics_analyzer import (
+    calculate_tpm as calculate_tpm,
+)
+from bio_toolkit.transcriptomics_analyzer import (
+    load_expression_matrix as load_expression_matrix,
+)
 
 __all__ = [
     "ProviderReadiness",
+    "analyze_gene_expression",
     "analyze_kmer_fasta",
     "analyze_kmer_sizes",
     "analyze_kmers",
+    "calculate_fpkm",
+    "calculate_log2_fold_change",
+    "calculate_tpm",
     "check_provider_readiness",
     "compare_kmer_profiles",
     "configure_logging",
     "count_kmers",
+    "load_expression_matrix",
     "run_ollama_benchmark",
 ]
