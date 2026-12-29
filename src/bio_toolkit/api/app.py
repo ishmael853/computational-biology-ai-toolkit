@@ -13,6 +13,7 @@ from bio_toolkit.api.auth import router as auth_router
 from bio_toolkit.api.experiments import router as experiments_router
 from bio_toolkit.api.genomes import router as genomes_router
 from bio_toolkit.api.orfs import router as orfs_router
+from bio_toolkit.api.primers import router as primers_router
 from bio_toolkit.api.proteins import router as proteins_router
 from bio_toolkit.persistence.config import load_database_settings
 from bio_toolkit.persistence.database import (
@@ -74,6 +75,7 @@ def create_app(
     app.include_router(genomes_router)
     app.include_router(proteins_router)
     app.include_router(orfs_router)
+    app.include_router(primers_router)
 
     return app
 

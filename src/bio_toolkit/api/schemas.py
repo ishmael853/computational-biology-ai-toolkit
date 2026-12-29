@@ -90,3 +90,18 @@ class ExperimentRunResponse(BaseModel):
     execution_metadata: dict[str, object]
     report: dict[str, object] | None
     created_at: datetime
+
+
+class PrimerDesignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    template: str = Field(min_length=1, max_length=10000)
+    min_length: int = Field(default=18, ge=1, le=100)
+    max_length: int = Field(default=25, ge=1, le=100)
+    min_gc: float = Field(default=40.0, ge=0, le=100)
+    max_gc: float = Field(default=60.0, ge=0, le=100)
+    min_tm: float = Field(default=50.0, ge=0)
+    max_tm: float = Field(default=65.0, ge=0)
+    min_amplicon_size: int = Field(default=100, ge=1, le=10000)
+    max_amplicon_size: int = Field(default=1000, ge=1, le=10000)
+    max_results: int = Field(default=10, ge=1, le=100)

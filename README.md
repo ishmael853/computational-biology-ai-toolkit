@@ -24,6 +24,7 @@ The toolkit combines deterministic scientific evaluation, structured benchmark r
 - [Protein Secondary Structure Analysis](#protein-secondary-structure-analysis)
 - [RNA Secondary Structure Analysis](#rna-secondary-structure-analysis)
 - [Open Reading Frame Analysis](#open-reading-frame-analysis)
+- [Primer Design](#primer-design)
 - [Web Interface and REST API](#web-interface-and-rest-api)
 - [Database and Experiment Persistence](#database-and-experiment-persistence)
 - [Background Worker](#background-worker)
@@ -83,6 +84,7 @@ The platform also provides persistent experiment management through a database-b
 | Protein secondary structure analysis | Analyzes supplied DSSP assignments and calculates helix, sheet, and coil composition |
 | RNA secondary structure analysis | Validates RNA sequences and supplied dot-bracket structures, identifies stems and hairpin loops, and reports pairing statistics |
 | Open reading frame analysis | Identifies complete ORFs across six reading frames, supports genetic-code selection, and analyzes FASTA sequences |
+| Primer design | Designs compatible forward and reverse DNA primers, evaluates GC content and melting temperature, and reports amplicon and 3-prime complementarity metrics |
 | AI benchmarking | Evaluates model-generated responses against expected scientific answers |
 | Provider abstraction | Separates benchmark logic from provider-specific implementation |
 | Model comparison | Compares multiple AI benchmark reports |
@@ -764,6 +766,68 @@ Submit a multipart form containing:
 
 The endpoint is restricted to administrator and researcher roles. It validates uploaded FASTA records and returns the ORF analysis for each sequence.
 
+## Primer Design
+
+The primer design module identifies candidate forward and reverse DNA primer pairs for a supplied DNA template.
+
+Features include:
+
+- Configurable minimum and maximum primer lengths.
+- GC-content and melting-temperature constraints.
+- Configurable amplicon size limits.
+- Forward and reverse primer pair compatibility assessment.
+- Evaluation of melting-temperature differences and 3-prime complementarity.
+- Ranking of candidate pairs by compatibility-related metrics.
+- Configurable maximum number of returned primer pairs.
+
+The analysis accepts unambiguous DNA sequences containing A, T, G, and C. It returns primer sequences, their positions, GC content, melting temperatures, amplicon size, and compatibility metrics.
+
+### Python usage
+
+```python
+from bio_toolkit import design_primers
+
+template = "ATGCGTACGTAGCTAGCT" + "A" * 100 + "TGATCGTACTCGAATCGT"
+
+primer_pairs = design_primers(
+    template=template,
+    min_length=18,
+    max_length=25,
+    min_gc=40.0,
+    max_gc=60.0,
+    min_tm=50.0,
+    max_tm=65.0,
+    min_amplicon_size=100,
+    max_amplicon_size=1000,
+    max_results=10,
+)
+```
+
+The function returns candidate primer pairs ranked by melting-temperature difference, 3-prime complementarity, and amplicon size. An empty list indicates that no candidates satisfied the configured constraints.
+
+### REST API
+
+Authenticated endpoint:
+
+```text
+POST /api/v1/primers/design
+```
+
+Submit a JSON request containing:
+
+- `template` — DNA template sequence (required; maximum 10,000 bases).
+- `min_length` — minimum primer length (default: `18`).
+- `max_length` — maximum primer length (default: `25`).
+- `min_gc` — minimum GC percentage (default: `40.0`).
+- `max_gc` — maximum GC percentage (default: `60.0`).
+- `min_tm` — minimum melting temperature (default: `50.0`).
+- `max_tm` — maximum melting temperature (default: `65.0`).
+- `min_amplicon_size` — minimum amplicon size (default: `100`).
+- `max_amplicon_size` — maximum amplicon size (default: `1000`).
+- `max_results` — maximum number of candidate pairs (default: `10`).
+
+The endpoint is restricted to administrator and researcher roles. It returns the template length, number of candidate pairs, and detailed metrics for each returned pair. Invalid sequences and parameter combinations produce validation errors.
+
 ## Web Interface and REST API
 
 The toolkit includes a browser-based interface served directly by the FastAPI application.
@@ -829,6 +893,7 @@ Principal endpoints include:
 | `GET` | `/api/v1/experiments/{experiment_id}/runs` | List experiment runs |
 | `GET` | `/api/v1/experiments/{experiment_id}/comparison` | Compare completed experiment runs |
 | `POST` | `/api/v1/orfs/analyze` | Analyze FASTA sequences for open reading frames |
+| `POST` | `/api/v1/primers/design` | Design compatible DNA primer pairs |
 
 See the interactive API documentation at `/docs` for request schemas, response formats, and available operations.
 

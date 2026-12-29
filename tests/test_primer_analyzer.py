@@ -190,3 +190,58 @@ def test_primer_pair_metrics_detects_reverse_primer_three_prime_complementarity(
     result = calculate_primer_pair_metrics(forward, reverse)
 
     assert result["three_prime_complementarity"] >= 5
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"min_length": 0},
+        {"min_length": 20, "max_length": 18},
+        {"min_gc": -1},
+        {"min_gc": 70, "max_gc": 60},
+        {"max_gc": 101},
+        {"min_tm": -1},
+        {"min_tm": 60, "max_tm": 50},
+        {"min_amplicon_size": 0},
+        {"min_amplicon_size": 200, "max_amplicon_size": 100},
+        {"max_results": 0},
+    ],
+)
+def test_design_primers_rejects_invalid_parameters(kwargs):
+    with pytest.raises(ValueError):
+        design_primers("ATGC" * 50, **kwargs)
+
+
+@pytest.mark.parametrize("template", ["", "   "])
+def test_design_primers_rejects_empty_template(template):
+    with pytest.raises(ValueError, match="Template cannot be empty"):
+        design_primers(template)
+
+
+def test_validate_primer_rejects_invalid_length_limits():
+    with pytest.raises(ValueError, match="Invalid primer length limits"):
+        validate_primer("ATGC", min_length=0)
+
+    with pytest.raises(ValueError, match="Invalid primer length limits"):
+        validate_primer("ATGC", min_length=5, max_length=4)
+
+
+def test_validate_primer_rejects_whitespace_only_sequence():
+    with pytest.raises(ValueError, match="Primer cannot be empty"):
+        validate_primer("   ")
+
+
+def test_design_primers_supports_biopython_sequence():
+    template = Seq("ATGCGTACGTAGCTAGCT" + "A" * 70 + "TGATCGTACTCGAATCGT")
+    results = design_primers(
+        template,
+        min_length=18,
+        max_length=18,
+        min_gc=40,
+        max_gc=60,
+        min_tm=50,
+        max_tm=60,
+        min_amplicon_size=100,
+        max_amplicon_size=110,
+    )
+    assert isinstance(results, list)
