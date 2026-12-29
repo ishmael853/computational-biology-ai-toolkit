@@ -1,4 +1,4 @@
-﻿# Scientific Benchmark Governance
+# Scientific Benchmark Governance
 
 ## 1. Purpose
 
@@ -95,6 +95,54 @@ The validator checks:
 The validator raises an error when an expected value or exception declaration is inconsistent with the independent calculation.
 
 The independent validation is a computational cross-check. It is not a substitute for independent domain-expert review of the benchmark's scientific assumptions.
+
+### 4.3 Empirical AI model evaluation
+
+A controlled experiment was conducted to assess the repeatability and scientific accuracy of the DNA GC content benchmark when evaluated using a local Ollama model.
+
+**Experimental configuration**
+
+| Parameter | Value |
+|---|---|
+| Model | `qwen2.5:3b` |
+| Dataset version | 3.0 |
+| Prompt version | `gc-content-v2` |
+| Temperature | 0.0 |
+| Seed | 42 |
+| Test cases | 15 |
+| Executions | 2 |
+
+**Results**
+
+| Metric | Execution 1 | Execution 2 |
+|---|---:|---:|
+| Passed cases | 2/15 | 2/15 |
+| Accuracy | 13.33% | 13.33% |
+| Successful generations | 15/15 | 15/15 |
+| Provider errors | 0 | 0 |
+
+All 15 raw model responses were identical between the two executions.
+
+**Interpretation**
+
+The experiment demonstrates repeatable outputs under the tested local environment and configuration. However, repeatability must not be confused with scientific correctness. An accuracy of 13.33% is insufficient for reliable scientific evaluation.
+
+The observed failures included incorrect numerical calculations and failure to reject invalid DNA sequences. Because all generations completed without provider errors, the failures were attributable to model response quality and task adherence rather than provider availability.
+
+The results do not establish reproducibility across different hardware, Ollama versions, model revisions, or execution environments.
+
+**Governance decisions**
+
+- Retain dataset version 3.0 and its independently validated expected values.
+- Do not weaken scientific correctness checks or increase evaluation tolerance to accommodate model errors.
+- Preserve raw model responses and execution metadata for subsequent analysis.
+- Treat this model configuration as experimentally reproducible but scientifically unreliable for this benchmark.
+- Require further controlled experiments before considering any model suitable for scientific use.
+
+The experiment reports are retained as supporting evidence:
+
+- `benchmark-report-qwen2.5-3b-v2-seeded.json`
+- `benchmark-report-qwen2.5-3b-v2-seeded-repeat.json`
 
 ## 5. Scientific reasoning benchmark
 

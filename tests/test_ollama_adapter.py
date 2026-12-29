@@ -54,6 +54,38 @@ def test_adapter_normalizes_ollama_response(
     assert response.finish_reason == "stop"
 
 
+def test_adapter_forwards_generation_settings(
+    adapter: OllamaAdapter,
+) -> None:
+    request = GenerationRequest(
+        prompt="Calculate GC content.",
+        model_name="qwen2.5:3b",
+        temperature=0.0,
+        seed=42,
+    )
+    raw_response = {"message": {"content": "50"}}
+    with patch(
+        "bio_toolkit.ollama_adapter.generate_ollama_response",
+        return_value=raw_response,
+    ) as mock_generate:
+        adapter.generate(request)
+    assert mock_generate.call_args.kwargs["temperature"] == 0.0
+    assert mock_generate.call_args.kwargs["seed"] == 42
+
+
+def test_adapter_omits_unspecified_generation_settings(
+    adapter: OllamaAdapter,
+    valid_request: GenerationRequest,
+) -> None:
+    with patch(
+        "bio_toolkit.ollama_adapter.generate_ollama_response",
+        return_value={"message": {"content": "A valid response."}},
+    ) as mock_generate:
+        adapter.generate(valid_request)
+    assert mock_generate.call_args.kwargs["temperature"] is None
+    assert mock_generate.call_args.kwargs["seed"] is None
+
+
 def test_adapter_passes_response_limit_to_provider(
     valid_request: GenerationRequest,
 ) -> None:

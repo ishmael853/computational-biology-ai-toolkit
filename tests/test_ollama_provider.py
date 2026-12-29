@@ -50,6 +50,49 @@ def test_generate_ollama_response_success(mock_urlopen):
     assert payload["format"] == "json"
 
 
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generation_options_are_serialized(mock_urlopen):
+    response_data = mock_ollama_response()
+    mock_response = MagicMock()
+    mock_response.__enter__.return_value = mock_response
+    mock_response.read.return_value = json.dumps(response_data).encode()
+    mock_urlopen.return_value = mock_response
+    generate_ollama_response("Calculate GC content.", temperature=0.0, seed=42)
+    request = mock_urlopen.call_args.args[0]
+    payload = json.loads(request.data.decode())
+    assert payload["options"] == {"temperature": 0.0, "seed": 42}
+
+
+@patch("bio_toolkit.ollama_provider.urlopen")
+def test_generation_options_are_omitted_by_default(mock_urlopen):
+    response_data = mock_ollama_response()
+    mock_response = MagicMock()
+    mock_response.__enter__.return_value = mock_response
+    mock_response.read.return_value = json.dumps(response_data).encode()
+    mock_urlopen.return_value = mock_response
+    generate_ollama_response("Calculate GC content.")
+    request = mock_urlopen.call_args.args[0]
+    payload = json.loads(request.data.decode())
+    assert "options" not in payload
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"temperature": -0.1},
+        {"temperature": True},
+        {"temperature": float("inf")},
+        {"temperature": float("nan")},
+        {"seed": -1},
+        {"seed": True},
+        {"seed": 1.5},
+    ],
+)
+def test_generation_options_reject_invalid_values(kwargs):
+    with pytest.raises(ValueError):
+        generate_ollama_response("Calculate GC content.", **kwargs)
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [

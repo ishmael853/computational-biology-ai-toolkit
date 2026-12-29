@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -15,6 +16,8 @@ class GenerationRequest:
     prompt: str
     model_name: str
     timeout: int = 120
+    temperature: float | None = None
+    seed: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.prompt, str) or not self.prompt.strip():
@@ -29,6 +32,23 @@ class GenerationRequest:
             or self.timeout <= 0
         ):
             raise ValueError("timeout must be a positive integer.")
+
+        if self.temperature is not None and (
+            isinstance(self.temperature, bool)
+            or not isinstance(self.temperature, (int, float))
+            or not math.isfinite(self.temperature)
+            or self.temperature < 0
+        ):
+            raise ValueError(
+                "temperature must be a finite non-negative number or None."
+            )
+
+        if self.seed is not None and (
+            isinstance(self.seed, bool)
+            or not isinstance(self.seed, int)
+            or self.seed < 0
+        ):
+            raise ValueError("seed must be a non-negative integer or None.")
 
 
 @dataclass(frozen=True)

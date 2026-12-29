@@ -50,6 +50,8 @@ class OllamaAdapter:
                 base_url=self.base_url,
                 timeout=request.timeout,
                 max_response_bytes=self.max_response_bytes,
+                temperature=request.temperature,
+                seed=request.seed,
             )
 
         except OllamaProviderError as exc:

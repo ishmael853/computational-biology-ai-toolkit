@@ -17,6 +17,9 @@ from bio_toolkit.provider_interface import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_VERSION = "gc-content-v2"
+DEFAULT_BENCHMARK_TEMPERATURE = 0.0
+DEFAULT_BENCHMARK_SEED = 42
+MAX_RAW_RESPONSE_CHARS = 4096
 SUPPORTED_PROMPT_VERSIONS = ("gc-content-v2", "gc-content-v3", "gc-content-v4")
 SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
 USAGE_METRICS = ("prompt_eval_count", "eval_count")
@@ -233,6 +236,7 @@ def run_ai_benchmark(
     logger.info("Loaded %s benchmark evaluation cases.", len(dataset))
 
     responses: list[dict[str, Any]] = []
+    response_diagnostics: list[dict[str, Any]] = []
     provider_errors: list[dict[str, str]] = []
     observed_providers: set[str] = set()
     observed_models: set[str] = set()
@@ -253,11 +257,31 @@ def run_ai_benchmark(
                     prompt=prompt,
                     model_name=model_name,
                     timeout=timeout,
+                    temperature=DEFAULT_BENCHMARK_TEMPERATURE,
+                    seed=DEFAULT_BENCHMARK_SEED,
                 )
             )
 
             successful_generations += 1
-            parsed_answer = parse_model_answer(generated.content)
+            raw_content = generated.content
+            parsed_answer = parse_model_answer(raw_content)
+
+            if "answer" in parsed_answer:
+                parse_status = "parsed_answer"
+            elif parsed_answer["error_type"] == "InvalidModelResponse":
+                parse_status = "invalid_model_response"
+            else:
+                parse_status = "parsed_error"
+
+            response_diagnostics.append(
+                {
+                    "case_id": case_id,
+                    "parse_status": parse_status,
+                    "raw_response": raw_content[:MAX_RAW_RESPONSE_CHARS],
+                    "raw_response_length": len(raw_content),
+                    "truncated": len(raw_content) > MAX_RAW_RESPONSE_CHARS,
+                }
+            )
 
             if generated.provider.strip():
                 observed_providers.add(generated.provider.strip())
@@ -299,6 +323,16 @@ def run_ai_benchmark(
                 }
             )
 
+            response_diagnostics.append(
+                {
+                    "case_id": case_id,
+                    "parse_status": "provider_error",
+                    "raw_response": None,
+                    "raw_response_length": 0,
+                    "truncated": False,
+                }
+            )
+
             parsed_answer = {"error_type": "ProviderError"}
 
         responses.append(
@@ -315,6 +349,8 @@ def run_ai_benchmark(
         "provider": getattr(provider, "provider_name", type(provider).__name__),
         "model_name": model_name,
         "prompt_version": prompt_version,
+        "temperature": DEFAULT_BENCHMARK_TEMPERATURE,
+        "seed": DEFAULT_BENCHMARK_SEED,
     }
 
     report = evaluate_model_responses(
@@ -322,6 +358,8 @@ def run_ai_benchmark(
         responses=responses,
         dataset_path=dataset_path,
     )
+
+    report["response_diagnostics"] = response_diagnostics
 
     duration_seconds = round(perf_counter() - benchmark_started, 6)
 
@@ -335,6 +373,8 @@ def run_ai_benchmark(
         "provider": model_metadata["provider"],
         "model_name": model_name,
         "prompt_version": prompt_version,
+        "temperature": DEFAULT_BENCHMARK_TEMPERATURE,
+        "seed": DEFAULT_BENCHMARK_SEED,
         "timeout_seconds": timeout,
         "duration_seconds": duration_seconds,
         "cases_submitted": len(responses),

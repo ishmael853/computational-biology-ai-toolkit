@@ -86,6 +86,107 @@ class InvalidResponseProvider:
         )
 
 
+def test_generic_runner_uses_reproducible_generation_settings():
+    provider = FakeProvider()
+    report = run_ai_benchmark(provider=provider, model_name="test-model")
+    assert len(provider.requests) == 15
+    assert all(request.temperature == 0.0 for request in provider.requests)
+    assert all(request.seed == 42 for request in provider.requests)
+    assert report["execution"]["temperature"] == 0.0
+    assert report["execution"]["seed"] == 42
+    assert report["evaluation_metadata"]["model_name"] == "test-model"
+
+
+def test_generic_runner_records_raw_response_diagnostics():
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+    )
+
+    diagnostics = report["response_diagnostics"]
+
+    assert len(diagnostics) == 15
+
+    first = diagnostics[0]
+
+    assert first["case_id"] == "DNA001"
+    assert first["parse_status"] == "parsed_answer"
+    assert json.loads(first["raw_response"]) == {"answer": 50.0}
+    assert first["raw_response_length"] == len(first["raw_response"])
+    assert first["truncated"] is False
+
+
+def test_generic_runner_distinguishes_valid_error_classifications():
+    report = run_ai_benchmark(
+        provider=FakeProvider(),
+        model_name="test-model",
+    )
+
+    diagnostics = {item["case_id"]: item for item in report["response_diagnostics"]}
+
+    assert diagnostics["DNA008"]["parse_status"] == "parsed_error"
+    assert json.loads(diagnostics["DNA008"]["raw_response"]) == {
+        "error_type": "ValueError"
+    }
+
+
+def test_generic_runner_records_invalid_raw_responses():
+    report = run_ai_benchmark(
+        provider=InvalidResponseProvider(),
+        model_name="test-model",
+    )
+
+    diagnostics = report["response_diagnostics"]
+
+    assert len(diagnostics) == 15
+    assert all(item["parse_status"] == "invalid_model_response" for item in diagnostics)
+    assert all(item["raw_response"] == "This is not JSON." for item in diagnostics)
+
+
+def test_generic_runner_records_provider_errors_without_raw_responses():
+    report = run_ai_benchmark(
+        provider=FakeProvider(fail_on={"DNA001"}),
+        model_name="test-model",
+    )
+
+    diagnostic = report["response_diagnostics"][0]
+
+    assert diagnostic == {
+        "case_id": "DNA001",
+        "parse_status": "provider_error",
+        "raw_response": None,
+        "raw_response_length": 0,
+        "truncated": False,
+    }
+
+
+def test_generic_runner_truncates_long_raw_responses():
+    class LongResponseProvider:
+        provider_name = "Long Response Provider"
+
+        def generate(self, request: GenerationRequest) -> GenerationResponse:
+            content = "x" * 5000
+
+            return GenerationResponse(
+                provider=self.provider_name,
+                model_name=request.model_name,
+                content=content,
+                raw_response={"content": content},
+            )
+
+    report = run_ai_benchmark(
+        provider=LongResponseProvider(),
+        model_name="test-model",
+    )
+
+    diagnostic = report["response_diagnostics"][0]
+
+    assert diagnostic["parse_status"] == "invalid_model_response"
+    assert len(diagnostic["raw_response"]) == 4096
+    assert diagnostic["raw_response_length"] == 5000
+    assert diagnostic["truncated"] is True
+
+
 class SensitiveErrorProvider:
     """Provider that raises an error containing sensitive diagnostic text."""
 

@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -36,6 +37,8 @@ def generate_ollama_response(
     base_url: str = DEFAULT_OLLAMA_URL,
     timeout: int = DEFAULT_TIMEOUT,
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+    temperature: float | None = None,
+    seed: int | None = None,
 ) -> dict[str, Any]:
     """
     Generate a response using a locally running Ollama model.
@@ -63,6 +66,19 @@ def generate_ollama_response(
     ):
         raise ValueError("max_response_bytes must be a positive integer.")
 
+    if temperature is not None and (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or temperature < 0
+    ):
+        raise ValueError("temperature must be a finite non-negative number or None.")
+
+    if seed is not None and (
+        isinstance(seed, bool) or not isinstance(seed, int) or seed < 0
+    ):
+        raise ValueError("seed must be a non-negative integer or None.")
+
     payload = {
         "model": model_name,
         "messages": [
@@ -74,6 +90,14 @@ def generate_ollama_response(
         "stream": False,
         "format": "json",
     }
+
+    options: dict[str, int | float] = {}
+    if temperature is not None:
+        options["temperature"] = temperature
+    if seed is not None:
+        options["seed"] = seed
+    if options:
+        payload["options"] = options
 
     logger.info("Sending generation request to Ollama using model '%s'.", model_name)
 
