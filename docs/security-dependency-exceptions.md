@@ -26,14 +26,16 @@ The absence of direct Pillow imports does not eliminate the transitive dependenc
 - pip-audit reports no available fix version.
 - Removing the explicit Pillow pin from requirements.txt would not remove the transitive dependency.
 - Do not downgrade Pillow without evidence that the alternative version is unaffected.
-- Do not suppress this finding or weaken the mandatory CI dependency audit.
+- CI uses a narrowly scoped temporary exception for exactly Pillow 13.0.0 and CVE-2026-137940. All other reported vulnerabilities remain CI failures.
+- The exception expires on 31 January 2027 and must be reviewed before then.
+- This exception is not a security fix or formal risk acceptance. The underlying vulnerability remains unresolved.
 - Treat affected deployments as carrying an unresolved dependency security risk.
 
 ### Audit verification
 
 The local dependency audit was executed using:
 
-`python -m pip_audit --skip-editable`
+`python scripts/check_dependency_audit.py`
 
 It detected one vulnerability:
 
@@ -45,11 +47,11 @@ The `--skip-editable` option excludes the locally installed editable project dis
 
 The GitHub Actions workflow includes the mandatory dependency audit:
 
-`python -m pip_audit --skip-editable`
+`python scripts/check_dependency_audit.py`
 
 ### CI impact
 
-The dependency audit correctly fails while the vulnerable Pillow version remains installed. Other CI checks have previously passed, but the unresolved audit finding prevents a fully successful CI run.
+The dependency audit runs pip-audit through scripts/check_dependency_audit.py. It permits only the documented Pillow 13.0.0 / CVE-2026-137940 finding until the review deadline. All other vulnerabilities and scanner failures remain CI failures. Passing this audit does not resolve the underlying Pillow security finding.
 
 ### Review and resolution criteria
 

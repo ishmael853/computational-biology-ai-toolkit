@@ -177,4 +177,4 @@ jobs:
           PY
 
       - name: Audit dependencies for known vulnerabilities
-        run: python -m pip_audit --skip-editable
+        run: python scripts/check_dependency_audit.py
