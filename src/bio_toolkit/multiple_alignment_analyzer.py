@@ -66,9 +66,13 @@ def _windows_dll(name: str, *, use_last_error: bool = False) -> ctypes.CDLL:
 
 def _windows_error() -> OSError:
     """Create an OSError from the current Windows API error."""
-    error_factory = getattr(ctypes, "WinError")
-    get_last_error = getattr(ctypes, "get_last_error")
-    return error_factory(get_last_error())
+    error_code = getattr(ctypes, "get_last_error")()
+    error_factory = getattr(ctypes, "WinError", None)
+
+    if error_factory is not None:
+        return error_factory(error_code)
+
+    return OSError(error_code, os.strerror(error_code))
 
 
 class _WindowsJobObject:
@@ -350,9 +354,14 @@ def _resolve_mafft_root(mafft_root: str | Path | None) -> Path:
 
 def _to_cygwin_path(path: Path) -> str:
     """Convert an absolute Windows drive path to a Cygwin path."""
-    resolved = str(path.resolve())
+    raw_path = str(path)
 
-    match = re.fullmatch(r"([A-Za-z]):\\?(.*)", resolved)
+    if re.match(r"^[A-Za-z]:[\\/]", raw_path):
+        resolved = raw_path
+    else:
+        resolved = str(path.resolve())
+
+    match = re.fullmatch(r"([A-Za-z]):[\\/](.*)", resolved)
 
     if match is None:
         raise ValueError(
