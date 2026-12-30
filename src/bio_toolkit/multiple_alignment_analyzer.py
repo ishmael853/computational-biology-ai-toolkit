@@ -66,7 +66,12 @@ def _windows_dll(name: str, *, use_last_error: bool = False) -> ctypes.CDLL:
 
 def _windows_error() -> OSError:
     """Create an OSError from the current Windows API error."""
-    error_code = getattr(ctypes, "get_last_error")()
+    get_last_error = getattr(ctypes, "get_last_error", None)
+
+    if get_last_error is None:
+        return OSError("Windows API call failed; last-error code unavailable.")
+
+    error_code = get_last_error()
     error_factory = getattr(ctypes, "WinError", None)
 
     if error_factory is not None:
