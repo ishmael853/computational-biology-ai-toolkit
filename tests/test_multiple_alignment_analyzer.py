@@ -769,6 +769,7 @@ def _install_fake_windows_api(monkeypatch: pytest.MonkeyPatch):
         ctypes,
         "WinDLL",
         lambda name, **kwargs: kernel32 if name == "kernel32" else ntdll,
+        raising=False,
     )
 
     return calls, kernel32, ntdll
@@ -881,11 +882,12 @@ def test_windows_job_object_closes_handle_when_configuration_fails(
         lambda *args: calls.append(("configure_failed",)) or 0
     )
 
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
     monkeypatch.setattr(
         ctypes,
         "WinError",
         lambda error: OSError(f"simulated Windows error {error}"),
+        raising=False,
     )
 
     with pytest.raises(OSError, match="simulated Windows error 5"):
@@ -980,7 +982,7 @@ def test_windows_job_object_rejects_failed_creation(
 
     _, kernel32, _ = _install_fake_windows_api(monkeypatch)
     kernel32.CreateJobObjectW = _FakeWindowsFunction(lambda *_: 0)
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
 
     with pytest.raises(OSError):
         msa._WindowsJobObject()
@@ -993,7 +995,7 @@ def test_windows_job_object_rejects_failed_process_handle(
 
     _, kernel32, _ = _install_fake_windows_api(monkeypatch)
     kernel32.OpenProcess = _FakeWindowsFunction(lambda *_: 0)
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
 
     job = msa._WindowsJobObject()
 
@@ -1011,7 +1013,7 @@ def test_windows_job_object_propagates_close_failure(
     _, kernel32, _ = _install_fake_windows_api(monkeypatch)
     job = msa._WindowsJobObject()
     kernel32.CloseHandle = _FakeWindowsFunction(lambda *_: 0)
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
 
     with pytest.raises(OSError):
         job.close()

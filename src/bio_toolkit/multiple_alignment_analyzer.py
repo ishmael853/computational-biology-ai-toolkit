@@ -404,8 +404,12 @@ def _run_mafft(
 
         SeqIO.write(records, input_path, "fasta")
 
-        cygwin_input = _to_cygwin_path(input_path)
-        cygwin_temp = _to_cygwin_path(temporary_path)
+        if os.name == "nt":
+            cygwin_input = _to_cygwin_path(input_path)
+            cygwin_temp = _to_cygwin_path(temporary_path)
+        else:
+            cygwin_input = str(input_path)
+            cygwin_temp = str(temporary_path)
 
         script = (
             'export PATH="/usr/bin:$PATH"; '
