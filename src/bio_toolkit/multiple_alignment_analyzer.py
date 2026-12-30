@@ -59,6 +59,18 @@ class _JobExtendedLimitInformation(ctypes.Structure):
     ]
 
 
+def _windows_dll(name: str, *, use_last_error: bool = False) -> ctypes.CDLL:
+    """Load a Windows DLL without requiring Windows-only ctypes stubs."""
+    return getattr(ctypes, "WinDLL")(name, use_last_error=use_last_error)
+
+
+def _windows_error() -> OSError:
+    """Create an OSError from the current Windows API error."""
+    error_factory = getattr(ctypes, "WinError")
+    get_last_error = getattr(ctypes, "get_last_error")
+    return error_factory(get_last_error())
+
+
 class _WindowsJobObject:
     """Own a Windows job object used to contain MAFFT processes."""
 
@@ -67,8 +79,8 @@ class _WindowsJobObject:
     _CREATE_SUSPENDED = 0x00000004
 
     def __init__(self) -> None:
-        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        self._ntdll = ctypes.WinDLL("ntdll")
+        self._kernel32 = _windows_dll("kernel32", use_last_error=True)
+        self._ntdll = _windows_dll("ntdll")
         self._job = None
 
         kernel32 = self._kernel32
@@ -90,7 +102,7 @@ class _WindowsJobObject:
         self._job = kernel32.CreateJobObjectW(None, None)
 
         if not self._job:
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise _windows_error()
 
         information = _JobExtendedLimitInformation()
         information.BasicLimitInformation.LimitFlags = (
@@ -105,7 +117,7 @@ class _WindowsJobObject:
         )
 
         if not configured:
-            error = ctypes.WinError(ctypes.get_last_error())
+            error = _windows_error()
             self.close()
             raise error
 
@@ -142,7 +154,7 @@ class _WindowsJobObject:
         process_handle = kernel32.OpenProcess(access, False, process_id)
 
         if not process_handle:
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise _windows_error()
 
         try:
             assigned = kernel32.AssignProcessToJobObject(
@@ -151,7 +163,7 @@ class _WindowsJobObject:
             )
 
             if not assigned:
-                error = ctypes.WinError(ctypes.get_last_error())
+                error = _windows_error()
                 kernel32.TerminateProcess(process_handle, 1)
                 raise error
 
@@ -177,13 +189,13 @@ class _WindowsJobObject:
         self._kernel32.TerminateJobObject.restype = wintypes.BOOL
 
         if not self._kernel32.TerminateJobObject(self._job, 1):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise _windows_error()
 
     def close(self) -> None:
         """Close the job handle, propagating close failures."""
         if self._job:
             if not self._kernel32.CloseHandle(self._job):
-                raise ctypes.WinError(ctypes.get_last_error())
+                raise _windows_error()
             self._job = None
 
 
