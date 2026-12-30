@@ -1163,10 +1163,14 @@ def test_worker_continuous_mode_stops_gracefully_on_keyboard_interrupt(
     )
     monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
 
-    def interrupt_worker(seconds: int) -> None:
-        raise KeyboardInterrupt
+    class EventStub:
+        def is_set(self) -> bool:
+            return False
 
-    monkeypatch.setattr(cli, "sleep", interrupt_worker)
+        def wait(self, timeout: float | None = None) -> bool:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "Event", EventStub)
 
     args = Namespace(
         worker_id="continuous-worker",
@@ -1180,3 +1184,153 @@ def test_worker_continuous_mode_stops_gracefully_on_keyboard_interrupt(
     output = capsys.readouterr().out
     assert "status=completed" in output
     assert "Worker stopped. Runs processed: 1" in output
+
+
+def test_worker_sigterm_finishes_current_run_and_restores_handler(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import signal
+    from argparse import Namespace
+
+    from bio_toolkit import worker as worker_module
+    from bio_toolkit.persistence import database, repository
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    class SessionStub:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def commit(self) -> None:
+            pass
+
+    class WorkerStub:
+        calls = 0
+
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def run_once(self) -> str:
+            type(self).calls += 1
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+            return "completed"
+
+    engine = EngineStub()
+    original_handler = signal.getsignal(signal.SIGTERM)
+
+    monkeypatch.setattr(database, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        lambda engine: lambda: SessionStub(),
+    )
+    monkeypatch.setattr(
+        repository.ExperimentRepository,
+        "recover_stale_runs",
+        lambda self, now: [],
+    )
+    monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
+
+    args = Namespace(
+        worker_id="active-sigterm-worker",
+        lease_seconds=300,
+        poll_interval=5,
+        once=False,
+    )
+
+    assert cli._run_worker(args) == 0
+    assert WorkerStub.calls == 1
+    assert engine.disposed is True
+    assert signal.getsignal(signal.SIGTERM) is original_handler
+    output = capsys.readouterr().out
+    assert "status=completed" in output
+    assert "Worker stopped. Runs processed: 1" in output
+
+
+def test_worker_sigterm_interrupts_idle_poll_and_restores_handler(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import signal
+    from argparse import Namespace
+
+    from bio_toolkit import worker as worker_module
+    from bio_toolkit.persistence import database, repository
+
+    class EngineStub:
+        disposed = False
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    class SessionStub:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def commit(self) -> None:
+            pass
+
+    class EventStub:
+        def __init__(self) -> None:
+            self.requested = False
+
+        def is_set(self) -> bool:
+            return self.requested
+
+        def set(self) -> None:
+            self.requested = True
+
+        def wait(self, timeout: float | None = None) -> bool:
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+            return self.requested
+
+    class WorkerStub:
+        calls = 0
+
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def run_once(self) -> None:
+            type(self).calls += 1
+            return None
+
+    engine = EngineStub()
+    original_handler = signal.getsignal(signal.SIGTERM)
+
+    monkeypatch.setattr(cli, "Event", EventStub)
+    monkeypatch.setattr(database, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(
+        database,
+        "create_session_factory",
+        lambda engine: lambda: SessionStub(),
+    )
+    monkeypatch.setattr(
+        repository.ExperimentRepository,
+        "recover_stale_runs",
+        lambda self, now: [],
+    )
+    monkeypatch.setattr(worker_module, "ExperimentWorker", WorkerStub)
+
+    args = Namespace(
+        worker_id="idle-sigterm-worker",
+        lease_seconds=300,
+        poll_interval=5,
+        once=False,
+    )
+
+    assert cli._run_worker(args) == 0
+    assert WorkerStub.calls == 1
+    assert engine.disposed is True
+    assert signal.getsignal(signal.SIGTERM) is original_handler
+    assert "Worker stopped. Runs processed: 0" in capsys.readouterr().out

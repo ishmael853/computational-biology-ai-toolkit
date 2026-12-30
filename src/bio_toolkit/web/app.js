@@ -402,6 +402,7 @@ function openExperiment(experiment) {
         '<p class="empty-state">Select a completed run to inspect its scientific results.</p>';
     $("#comparison-results-content").innerHTML =
         '<p class="empty-state">Complete at least two compatible runs to compare model performance.</p>';
+    $("#export-comparison-button").hidden = true;
     $("#experiment-list").hidden = true;
     $("#experiment-detail").hidden = false;
     $("#detail-experiment-name").textContent = experiment.name;
@@ -548,6 +549,7 @@ function renderComparison(result) {
             '<p class="empty-state">At least two compatible completed runs are required.</p>';
         return;
     }
+    $("#export-comparison-button").hidden = false;
 
     const modelCards = models.map((model, index) => {
         const accuracy = Math.max(
@@ -626,6 +628,46 @@ async function loadComparison() {
         if (state.selectedExperiment?.id !== experiment.id) return;
         container.innerHTML =
             `<p class="message error" role="alert">${escapeHtml(error.message || "Comparison could not be loaded.")}</p>`;
+    }
+}
+
+async function exportComparisonReport() {
+    const experiment = state.selectedExperiment;
+    if (!experiment) return;
+
+    const button = $("#export-comparison-button");
+    button.disabled = true;
+
+    try {
+        const report = await apiRequest(
+            `/api/v1/experiments/${encodeURIComponent(experiment.id)}/comparison/report`
+        );
+
+        if (state.selectedExperiment?.id !== experiment.id) return;
+
+        const blob = new Blob(
+            [JSON.stringify(report, null, 4)],
+            { type: "application/json" }
+        );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = `comparison-${experiment.id}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        if (state.selectedExperiment?.id !== experiment.id) return;
+        setMessage(
+            "#run-message",
+            error.message || "Comparison report export failed.",
+            true
+        );
+    } finally {
+        button.disabled = false;
     }
 }
 
@@ -1612,6 +1654,7 @@ $("#back-to-experiments").addEventListener("click", () => {
 $("#run-form").addEventListener("submit", submitRun);
 $("#refresh-runs-button").addEventListener("click", loadRuns);
 $("#refresh-comparison-button").addEventListener("click", loadComparison);
+$("#export-comparison-button").addEventListener("click", exportComparisonReport);
 
 $("#run-list").addEventListener("click", (event) => {
     const resultsButton = event.target.closest("[data-view-run-results]");

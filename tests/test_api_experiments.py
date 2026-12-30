@@ -737,3 +737,97 @@ def test_comparison_requires_two_completed_runs(api, session_factory):
 
     assert response.status_code == 422
     assert "two" in response.json()["detail"].lower()
+
+
+def test_viewer_can_export_experiment_comparison_report(api, session_factory):
+    account, request = api
+    viewer_id = account("report-viewer@example.com", "viewer")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Export study", owner_id=viewer_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    create_completed_comparison_run(
+        session_factory, experiment.id, "model-a", passed=True
+    )
+    create_completed_comparison_run(
+        session_factory, experiment.id, "model-b", passed=False
+    )
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison/report",
+        viewer_id,
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["schema_version"] == "1.0"
+    assert report["report_type"] == "persisted_experiment_comparison"
+    assert report["experiment"]["id"] == experiment_id
+    assert report["experiment"]["name"] == "Export study"
+    assert report["comparison"]["model_count"] == 2
+    assert report["persistence"]["completed_runs"] == 2
+    assert report["generated_at_utc"]
+
+
+def test_comparison_report_requires_authentication(api, session_factory):
+    _, request = api
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment("Protected report")
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison/report",
+    )
+
+    assert response.status_code == 401
+
+
+def test_researcher_cannot_export_another_users_comparison_report(api, session_factory):
+    account, request = api
+    owner_id = account("report-owner@example.com", "researcher")
+    other_id = account("report-other@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Private report", owner_id=owner_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison/report",
+        other_id,
+    )
+
+    assert response.status_code == 404
+
+
+def test_comparison_report_requires_two_completed_runs(api, session_factory):
+    account, request = api
+    researcher_id = account("report-single@example.com", "researcher")
+
+    with session_factory() as session:
+        experiment = ExperimentRepository(session).create_experiment(
+            "Incomplete report", owner_id=researcher_id
+        )
+        experiment_id = str(experiment.id)
+        session.commit()
+
+    create_completed_comparison_run(session_factory, experiment.id, "model-a")
+
+    response = request(
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/comparison/report",
+        researcher_id,
+    )
+
+    assert response.status_code == 422

@@ -62,6 +62,14 @@ jobs:
       - name: Run automated tests with coverage
         run: python -m pytest --cov=bio_toolkit --cov-report=term-missing --cov-fail-under=95
 
+      - name: Build Docker sandbox image
+        run: docker build -t bio-ai-sandbox:1.0 ./sandbox
+
+      - name: Run Docker sandbox security test
+        env:
+          RUN_DOCKER_SECURITY_TESTS: "1"
+        run: python -m pytest tests/test_scientific_validator.py -k infinite_loop_candidate_is_stopped_by_docker_timeout -q
+
       - name: Run genome dashboard rendering tests
         run: node tests/test_genome_dashboard.js
 

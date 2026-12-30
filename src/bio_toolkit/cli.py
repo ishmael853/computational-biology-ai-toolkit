@@ -1,11 +1,12 @@
 import argparse
 import json
 import logging
+import signal
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from time import sleep
+from threading import Event
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -554,7 +555,7 @@ def _run_repeatability_analysis(args: argparse.Namespace) -> int:
 
 
 def _run_worker(args: argparse.Namespace) -> int:
-    """Process queued experiment runs until interrupted or the queue is empty."""
+    """Process queued runs and shut down gracefully when requested."""
 
     processed = 0
     try:
@@ -575,7 +576,17 @@ def _run_worker(args: argparse.Namespace) -> int:
 
     engine = None
     worker_id = args.worker_id or f"worker-{uuid4().hex}"
+    shutdown_event = Event()
+    previous_handler = signal.getsignal(signal.SIGTERM)
+    handler_installed = False
+
+    def request_shutdown(signum: int, frame: Any) -> None:
+        shutdown_event.set()
+
     try:
+        signal.signal(signal.SIGTERM, request_shutdown)
+        handler_installed = True
+
         engine = create_database_engine(load_database_settings())
         session_factory = create_session_factory(engine)
 
@@ -594,18 +605,25 @@ def _run_worker(args: argparse.Namespace) -> int:
         )
 
         while True:
+            if shutdown_event.is_set():
+                print(f"Worker stopped. Runs processed: {processed}")
+                return 0
+
             status = worker.run_once()
             if status is None:
                 if args.once:
                     print("No queued experiment runs available.")
                     return 0
-                sleep(args.poll_interval)
+                if shutdown_event.wait(args.poll_interval):
+                    print(f"Worker stopped. Runs processed: {processed}")
+                    return 0
                 continue
 
             processed += 1
             print(f"Run processed: status={status}, worker_id={worker_id}")
 
-            if args.once:
+            if args.once or shutdown_event.is_set():
+                print(f"Worker stopped. Runs processed: {processed}")
                 return 0
 
     except KeyboardInterrupt:
@@ -617,6 +635,8 @@ def _run_worker(args: argparse.Namespace) -> int:
             "database migrations have been applied."
         ) from exc
     finally:
+        if handler_installed:
+            signal.signal(signal.SIGTERM, previous_handler)
         if engine is not None:
             engine.dispose()
 
