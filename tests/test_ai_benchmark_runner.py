@@ -581,6 +581,8 @@ def test_build_gc_prompt_v4_preserves_sequence_edge_cases(sequence, expected_fra
     prompt = build_gc_prompt({"sequence": sequence}, "gc-content-v4")
 
     assert expected_fragment in prompt
+    assert "Reject an empty sequence" in prompt
+    assert "Classify invalid sequences as ValueError" in prompt
 
 
 def test_build_gc_prompt_rejects_unsupported_prompt_version():

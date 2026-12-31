@@ -129,12 +129,13 @@ Numbered sequence positions:
 Instructions:
 1. Examine every numbered position exactly once.
 2. Determine the GC contribution of each nucleotide using the supplied table.
-3. Reject unsupported characters, including internal whitespace.
-4. Add all contributions.
-5. Divide the total contribution by the number of characters.
-6. Multiply by 100 and round to two decimal places.
-7. Classify invalid sequences as ValueError.
-8. Return exactly one JSON object.
+3. Reject an empty sequence.
+4. Reject unsupported characters, including internal whitespace.
+5. Add all contributions.
+6. Divide the total contribution by the number of characters.
+7. Multiply by 100 and round to two decimal places.
+8. Classify invalid sequences as ValueError.
+9. Return exactly one JSON object.
 
 For valid sequences, return:
 {{"answer": calculated_number}}
