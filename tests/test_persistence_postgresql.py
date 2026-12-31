@@ -1,12 +1,12 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import delete, func, inspect, select, update
+from sqlalchemy import create_engine, delete, func, inspect, select, text, update
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -138,6 +138,7 @@ def test_postgresql_migrations_and_json_uuid_round_trip(
         ]
         assert saved_run.status == "completed"
         assert saved_run.configuration_snapshot["options"]["seed"] == 42
+        assert saved_run.report is not None
         assert saved_run.report["metrics"]["accuracy"] == 0.97
         assert saved_run.execution_metadata["runtime"] == "postgresql"
 
@@ -347,3 +348,91 @@ def test_postgresql_claim_skips_runs_locked_by_another_worker(
         assert available_record is not None
         assert locked_record.status == "pending"
         assert available_record.status == "running"
+
+
+def test_postgresql_failed_migration_rolls_back_and_can_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from alembic.operations import Operations
+
+    base_url = make_url(POSTGRESQL_URL)
+    schema = f"migration_recovery_{uuid4().hex}"
+
+    admin_engine = create_engine(base_url)
+    isolated_engine: Engine | None = None
+
+    try:
+        with admin_engine.begin() as connection:
+            connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
+
+        isolated_url = base_url.update_query_dict(
+            {"options": f"-csearch_path={schema}"}
+        )
+
+        environment = {
+            "APP_ENV": "testing",
+            "DATABASE_URL": isolated_url.render_as_string(hide_password=False),
+        }
+
+        root = Path(__file__).resolve().parents[1]
+        alembic_config = Config(str(root / "alembic.ini"))
+
+        original_create_table = Operations.create_table
+        calls = 0
+
+        def fail_on_second_table(self, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("Simulated PostgreSQL migration failure.")
+            return original_create_table(self, *args, **kwargs)
+
+        isolated_engine = create_database_engine(
+            load_database_settings(environ=environment)
+        )
+
+        with monkeypatch.context() as patch:
+            patch.setenv("APP_ENV", "testing")
+            patch.setenv("DATABASE_URL", environment["DATABASE_URL"])
+            patch.setattr(Operations, "create_table", fail_on_second_table)
+
+            with pytest.raises(
+                RuntimeError,
+                match="Simulated PostgreSQL migration failure",
+            ):
+                command.upgrade(alembic_config, "head")
+
+        tables = set(inspect(isolated_engine).get_table_names())
+        assert "experiments" not in tables
+        assert "experiment_runs" not in tables
+        assert "alembic_version" not in tables
+
+        with monkeypatch.context() as patch:
+            patch.setenv("APP_ENV", "testing")
+            patch.setenv("DATABASE_URL", environment["DATABASE_URL"])
+            command.upgrade(alembic_config, "head")
+
+        tables = set(inspect(isolated_engine).get_table_names())
+        assert {
+            "experiments",
+            "experiment_runs",
+            "users",
+            "alembic_version",
+        }.issubset(tables)
+
+        with isolated_engine.connect() as connection:
+            revision: str = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert revision == "c4e91a7d2b60"
+
+    finally:
+        if isolated_engine is not None:
+            isolated_engine.dispose()
+
+        try:
+            with admin_engine.begin() as connection:
+                connection.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        finally:
+            admin_engine.dispose()
