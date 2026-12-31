@@ -43,6 +43,7 @@ def test_adapter_normalizes_ollama_response(
     ):
         response = adapter.generate(valid_request)
 
+    assert adapter.provider_name == "ollama"
     assert response.provider == "Ollama"
     assert response.model_name == "qwen2.5:1.5b"
     assert response.content == "DNA replication copies DNA."

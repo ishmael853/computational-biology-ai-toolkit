@@ -7,6 +7,7 @@ from bio_toolkit.ai_benchmark_repeatability import (
     analyze_ai_benchmark_repeatability,
 )
 from bio_toolkit.persistence.repository import ExperimentRepository
+from bio_toolkit.provider_identity import normalize_provider_identity
 
 
 def _validate_persisted_metadata(run: Any, report: dict[str, Any]) -> None:
@@ -29,7 +30,11 @@ def _validate_persisted_metadata(run: Any, report: dict[str, Any]) -> None:
     for field in fields:
         stored_value = getattr(run, field)
 
-        if stored_value is not None and stored_value != metadata.get(field):
+        report_value = metadata.get(field)
+        if field == "provider":
+            report_value = normalize_provider_identity(report_value)
+
+        if stored_value is not None and stored_value != report_value:
             raise ValueError(
                 f"Persisted run {run.id} disagrees with its report on '{field}'."
             )

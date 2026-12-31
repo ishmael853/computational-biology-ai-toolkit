@@ -117,6 +117,7 @@ def test_adapter_normalizes_gemini_response(
     response = adapter.generate(valid_request)
 
     assert isinstance(response, GenerationResponse)
+    assert adapter.provider_name == "gemini"
     assert response.provider == "Gemini"
     assert response.model_name == "gemini-test-version"
     assert response.content == "DNA replication copies DNA."

@@ -19,6 +19,8 @@ from bio_toolkit.provider_interface import (
 class OllamaAdapter:
     """Adapts Ollama's native API to the common AI provider interface."""
 
+    provider_name = "ollama"
+
     def __init__(
         self,
         base_url: str = DEFAULT_OLLAMA_URL,

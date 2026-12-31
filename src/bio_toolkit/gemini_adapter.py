@@ -12,6 +12,8 @@ from bio_toolkit.provider_interface import (
 class GeminiAdapter:
     """Adapts Google's Gemini API to the common AI provider interface."""
 
+    provider_name = "gemini"
+
     def __init__(
         self,
         api_key: str | None = None,

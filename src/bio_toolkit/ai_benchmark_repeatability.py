@@ -6,6 +6,7 @@ from bio_toolkit.ai_model_comparison import (
     _build_case_signature,
     _validate_ai_model_report,
 )
+from bio_toolkit.provider_identity import normalize_provider_identity
 
 REPEATABILITY_VERSION = "1.0"
 
@@ -48,7 +49,7 @@ def _validate_repeatability_compatibility(
     baseline_signature = _build_case_signature(baseline)
 
     baseline_identity = (
-        baseline_metadata["provider"],
+        normalize_provider_identity(baseline_metadata["provider"]),
         baseline_metadata["model_name"],
         baseline_metadata.get("model_version"),
         baseline_metadata["prompt_version"],
@@ -61,7 +62,7 @@ def _validate_repeatability_compatibility(
         execution = report["execution"]
 
         identity = (
-            metadata["provider"],
+            normalize_provider_identity(metadata["provider"]),
             metadata["model_name"],
             metadata.get("model_version"),
             metadata["prompt_version"],

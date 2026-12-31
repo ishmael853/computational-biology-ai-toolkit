@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from bio_toolkit.ai_model_comparison import compare_ai_model_reports
 from bio_toolkit.persistence.models import ExperimentRun
 from bio_toolkit.persistence.repository import ExperimentRepository
+from bio_toolkit.provider_identity import normalize_provider_identity
 
 
 def _validate_persisted_run(run: ExperimentRun) -> dict[str, Any]:
@@ -34,7 +35,11 @@ def _validate_persisted_run(run: ExperimentRun) -> dict[str, Any]:
     for field in fields:
         stored_value = getattr(run, field)
 
-        if stored_value is not None and stored_value != metadata.get(field):
+        report_value = metadata.get(field)
+        if field == "provider":
+            report_value = normalize_provider_identity(report_value)
+
+        if stored_value is not None and stored_value != report_value:
             raise ValueError(
                 f"Persisted run {run.id} disagrees with its report on '{field}'."
             )

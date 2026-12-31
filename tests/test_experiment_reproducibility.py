@@ -87,6 +87,46 @@ def test_analyzes_repeated_runs_with_identical_configuration(session_factory):
         } == {str(first.id), str(second.id)}
 
 
+def test_groups_legacy_and_canonical_provider_identities_together(
+    session_factory,
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        experiment = repository.create_experiment("Provider identity compatibility")
+        configuration = {"temperature": 0.0, "seed": 42}
+
+        legacy_report = build_report(run_number=0)
+        legacy_report["evaluation_metadata"]["provider"] = "GeminiAdapter"
+        legacy_report["execution"]["provider"] = "GeminiAdapter"
+
+        canonical_report = build_report(run_number=1)
+        canonical_report["evaluation_metadata"]["provider"] = "gemini"
+        canonical_report["execution"]["provider"] = "gemini"
+
+        persist_completed_run(
+            repository,
+            experiment.id,
+            legacy_report,
+            configuration,
+            provider="gemini",
+        )
+        persist_completed_run(
+            repository,
+            experiment.id,
+            canonical_report,
+            configuration,
+            provider="gemini",
+        )
+        session.commit()
+
+        result = analyze_experiment_reproducibility(session, experiment.id)
+
+        assert result["group_count"] == 1
+        assert result["analyzed_group_count"] == 1
+        assert result["insufficient_group_count"] == 0
+        assert result["groups"][0]["run_count"] == 2
+
+
 def test_separates_different_configurations(session_factory):
     with session_factory() as session:
         repository = ExperimentRepository(session)
