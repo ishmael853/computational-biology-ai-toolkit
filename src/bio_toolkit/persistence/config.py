@@ -40,6 +40,11 @@ def load_database_settings(
             TEST_DATABASE_URL if environment == "testing" else DEFAULT_DATABASE_URL
         )
 
+    if raw_url.startswith("postgres://"):
+        raw_url = "postgresql+psycopg://" + raw_url.removeprefix("postgres://")
+    elif raw_url.startswith("postgresql://"):
+        raw_url = "postgresql+psycopg://" + raw_url.removeprefix("postgresql://")
+
     try:
         database_url = make_url(raw_url)
     except (ArgumentError, TypeError, ValueError) as exc:

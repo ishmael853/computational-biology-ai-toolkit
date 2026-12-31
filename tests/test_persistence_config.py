@@ -71,9 +71,24 @@ def test_rejects_unsupported_environments(environment):
     [
         "not a url",
         "mysql://user:secret@localhost/db",
-        "postgresql://user:secret@localhost/db",
     ],
 )
 def test_rejects_unsupported_or_invalid_database_urls(url):
     with pytest.raises(ValueError):
         load_database_settings({"APP_ENV": "development", "DATABASE_URL": url})
+
+
+@pytest.mark.parametrize(
+    "scheme",
+    ["postgresql://", "postgres://"],
+)
+def test_normalizes_standard_postgresql_urls(scheme):
+    settings = load_database_settings(
+        {
+            "APP_ENV": "production",
+            "DATABASE_URL": f"{scheme}user:secret@db.example.com:5432/experiments",
+        }
+    )
+    assert settings.database_url.drivername == "postgresql+psycopg"
+    assert settings.database_url.host == "db.example.com"
+    assert settings.database_url.database == "experiments"
