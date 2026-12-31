@@ -48,7 +48,7 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Install package and development dependencies
-        run: python -m pip install -e ".[dev,persistence,api]"
+        run: python -m pip install -e ".[dev,gemini,persistence,api]"
 
       - name: Check code formatting
         run: ruff format --check src tests *.py
