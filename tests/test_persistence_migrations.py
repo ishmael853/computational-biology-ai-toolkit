@@ -22,7 +22,38 @@ def test_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
 
-        assert {"experiments", "experiment_runs", "alembic_version"} <= tables
+        assert {
+            "experiments",
+            "experiment_runs",
+            "worker_instances",
+            "alembic_version",
+        } <= tables
+
+        worker_columns = {
+            column["name"] for column in inspector.get_columns("worker_instances")
+        }
+        assert worker_columns == {
+            "instance_id",
+            "worker_id",
+            "status",
+            "started_at",
+            "last_heartbeat_at",
+            "current_run_id",
+            "last_completed_at",
+            "last_error",
+            "updated_at",
+        }
+
+        constraints = inspector.get_check_constraints("worker_instances")
+        assert "ck_worker_instances_status" in {
+            constraint["name"] for constraint in constraints
+        }
+
+        indexes = {index["name"] for index in inspector.get_indexes("worker_instances")}
+        assert indexes == {
+            "ix_worker_instances_heartbeat",
+            "ix_worker_instances_worker_id",
+        }
     finally:
         engine.dispose()
 
@@ -34,6 +65,7 @@ def test_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
 
         assert "experiments" not in tables
         assert "experiment_runs" not in tables
+        assert "worker_instances" not in tables
         assert "alembic_version" in tables
         with engine.connect() as connection:
             assert (

@@ -986,6 +986,7 @@ def test_build_parser_accepts_worker_defaults() -> None:
     assert args.worker_id is None
     assert args.lease_seconds == 300
     assert args.poll_interval == 5
+    assert args.heartbeat_interval == 10
     assert args.once is False
 
 
@@ -999,12 +1000,15 @@ def test_build_parser_accepts_custom_worker_arguments() -> None:
             "120",
             "--poll-interval",
             "2",
+            "--heartbeat-interval",
+            "3",
             "--once",
         ]
     )
     assert args.worker_id == "research-worker-1"
     assert args.lease_seconds == 120
     assert args.poll_interval == 2
+    assert args.heartbeat_interval == 3
     assert args.once is True
 
 
@@ -1015,6 +1019,8 @@ def test_build_parser_accepts_custom_worker_arguments() -> None:
         ["worker", "--lease-seconds", "-1"],
         ["worker", "--poll-interval", "0"],
         ["worker", "--poll-interval", "-1"],
+        ["worker", "--heartbeat-interval", "0"],
+        ["worker", "--heartbeat-interval", "-1"],
     ],
 )
 def test_build_parser_rejects_invalid_worker_arguments(
@@ -1025,6 +1031,36 @@ def test_build_parser_rejects_invalid_worker_arguments(
     assert exc_info.value.code == 2
 
 
+def _install_worker_monitor_stub(
+    monkeypatch: pytest.MonkeyPatch,
+    worker_module: object,
+) -> type:
+    class MonitorStub:
+        instances: list = []
+
+        def __init__(
+            self,
+            session_factory: object,
+            worker_id: str,
+            heartbeat_interval_seconds: float = 10.0,
+        ) -> None:
+            self.session_factory = session_factory
+            self.worker_id = worker_id
+            self.heartbeat_interval_seconds = heartbeat_interval_seconds
+            self.started = False
+            self.stopped = False
+            type(self).instances.append(self)
+
+        def start(self) -> None:
+            self.started = True
+
+        def stop(self) -> None:
+            self.stopped = True
+
+    monkeypatch.setattr(worker_module, "WorkerMonitor", MonitorStub)
+    return MonitorStub
+
+
 def test_worker_once_processes_run_and_disposes_engine(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1033,6 +1069,8 @@ def test_worker_once_processes_run_and_disposes_engine(
 
     from bio_toolkit import worker as worker_module
     from bio_toolkit.persistence import database, repository
+
+    monitor_stub = _install_worker_monitor_stub(monkeypatch, worker_module)
 
     class EngineStub:
         disposed = False
@@ -1080,12 +1118,17 @@ def test_worker_once_processes_run_and_disposes_engine(
         worker_id="test-worker",
         lease_seconds=300,
         poll_interval=5,
+        heartbeat_interval=4,
         once=True,
     )
 
     assert cli._run_worker(args) == 0
     assert session.committed is True
     assert engine.disposed is True
+    assert len(monitor_stub.instances) == 1
+    assert monitor_stub.instances[0].heartbeat_interval_seconds == 4
+    assert monitor_stub.instances[0].started is True
+    assert monitor_stub.instances[0].stopped is True
     assert "status=completed" in capsys.readouterr().out
 
 
@@ -1097,6 +1140,8 @@ def test_worker_once_empty_queue_disposes_engine(
 
     from bio_toolkit import worker as worker_module
     from bio_toolkit.persistence import database, repository
+
+    monitor_stub = _install_worker_monitor_stub(monkeypatch, worker_module)
 
     class EngineStub:
         disposed = False
@@ -1144,6 +1189,8 @@ def test_worker_once_empty_queue_disposes_engine(
 
     assert cli._run_worker(args) == 0
     assert engine.disposed is True
+    assert monitor_stub.instances[0].started is True
+    assert monitor_stub.instances[0].stopped is True
     assert "No queued experiment runs available." in capsys.readouterr().out
 
 
@@ -1155,6 +1202,8 @@ def test_worker_continuous_mode_stops_gracefully_on_keyboard_interrupt(
 
     from bio_toolkit import worker as worker_module
     from bio_toolkit.persistence import database, repository
+
+    monitor_stub = _install_worker_monitor_stub(monkeypatch, worker_module)
 
     class EngineStub:
         disposed = False
@@ -1212,6 +1261,8 @@ def test_worker_continuous_mode_stops_gracefully_on_keyboard_interrupt(
 
     assert cli._run_worker(args) == 0
     assert engine.disposed is True
+    assert monitor_stub.instances[0].started is True
+    assert monitor_stub.instances[0].stopped is True
     output = capsys.readouterr().out
     assert "status=completed" in output
     assert "Worker stopped. Runs processed: 1" in output
@@ -1226,6 +1277,8 @@ def test_worker_sigterm_finishes_current_run_and_restores_handler(
 
     from bio_toolkit import worker as worker_module
     from bio_toolkit.persistence import database, repository
+
+    monitor_stub = _install_worker_monitor_stub(monkeypatch, worker_module)
 
     class EngineStub:
         disposed = False
@@ -1280,6 +1333,8 @@ def test_worker_sigterm_finishes_current_run_and_restores_handler(
     assert cli._run_worker(args) == 0
     assert WorkerStub.calls == 1
     assert engine.disposed is True
+    assert monitor_stub.instances[0].started is True
+    assert monitor_stub.instances[0].stopped is True
     assert signal.getsignal(signal.SIGTERM) is original_handler
     output = capsys.readouterr().out
     assert "status=completed" in output
@@ -1295,6 +1350,8 @@ def test_worker_sigterm_interrupts_idle_poll_and_restores_handler(
 
     from bio_toolkit import worker as worker_module
     from bio_toolkit.persistence import database, repository
+
+    monitor_stub = _install_worker_monitor_stub(monkeypatch, worker_module)
 
     class EngineStub:
         disposed = False
@@ -1363,5 +1420,7 @@ def test_worker_sigterm_interrupts_idle_poll_and_restores_handler(
     assert cli._run_worker(args) == 0
     assert WorkerStub.calls == 1
     assert engine.disposed is True
+    assert monitor_stub.instances[0].started is True
+    assert monitor_stub.instances[0].stopped is True
     assert signal.getsignal(signal.SIGTERM) is original_handler
     assert "Worker stopped. Runs processed: 0" in capsys.readouterr().out

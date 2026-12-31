@@ -199,6 +199,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Queue polling interval in seconds (default: 5).",
     )
     worker_parser.add_argument(
+        "--heartbeat-interval",
+        type=_positive_int,
+        default=10,
+        help="Worker monitoring heartbeat interval in seconds (default: 10).",
+    )
+    worker_parser.add_argument(
         "--once",
         action="store_true",
         help="Process at most one queued run and exit.",
@@ -567,7 +573,7 @@ def _run_worker(args: argparse.Namespace) -> int:
             create_session_factory,
         )
         from bio_toolkit.persistence.repository import ExperimentRepository
-        from bio_toolkit.worker import ExperimentWorker
+        from bio_toolkit.worker import ExperimentWorker, WorkerMonitor
     except ImportError as exc:
         raise ValueError(
             "Workers require the optional persistence dependencies. "
@@ -575,6 +581,7 @@ def _run_worker(args: argparse.Namespace) -> int:
         ) from exc
 
     engine = None
+    monitor = None
     worker_id = args.worker_id or f"worker-{uuid4().hex}"
     shutdown_event = Event()
     previous_handler = signal.getsignal(signal.SIGTERM)
@@ -598,10 +605,18 @@ def _run_worker(args: argparse.Namespace) -> int:
             if recovered:
                 logger.warning("Recovered %s expired experiment runs.", len(recovered))
 
+        monitor = WorkerMonitor(
+            session_factory,
+            worker_id,
+            heartbeat_interval_seconds=getattr(args, "heartbeat_interval", 10),
+        )
+        monitor.start()
+
         worker = ExperimentWorker(
             session_factory,
             worker_id,
             lease_seconds=args.lease_seconds,
+            monitor=monitor,
         )
 
         while True:
@@ -635,6 +650,12 @@ def _run_worker(args: argparse.Namespace) -> int:
             "database migrations have been applied."
         ) from exc
     finally:
+        if monitor is not None:
+            try:
+                monitor.stop()
+            except Exception:
+                logger.exception("Failed to stop worker monitoring cleanly.")
+
         if handler_installed:
             signal.signal(signal.SIGTERM, previous_handler)
         if engine is not None:

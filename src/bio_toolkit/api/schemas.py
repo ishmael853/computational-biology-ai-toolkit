@@ -92,6 +92,27 @@ class ExperimentRunResponse(BaseModel):
     created_at: datetime
 
 
+class WorkerInstanceResponse(BaseModel):
+    instance_id: str
+    worker_id: str
+    status: str
+    is_stale: bool
+    started_at: datetime
+    last_heartbeat_at: datetime
+    current_run_id: UUID | None
+    last_completed_at: datetime | None
+    last_error: str | None
+
+
+class WorkerQueueMetricsResponse(BaseModel):
+    pending: int
+    running: int
+    completed: int
+    failed: int
+    cancelled: int
+    total: int
+
+
 class PrimerDesignRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

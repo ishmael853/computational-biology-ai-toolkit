@@ -51,16 +51,49 @@ def successful_runner(**kwargs: Any) -> dict[str, Any]:
     }
 
 
+class RecordingMonitor:
+    def __init__(self):
+        self.calls: list[dict[str, Any]] = []
+
+    def set_status(
+        self,
+        status: str,
+        current_run_id=None,
+        **kwargs: Any,
+    ) -> None:
+        self.calls.append(
+            {
+                "status": status,
+                "current_run_id": current_run_id,
+                **kwargs,
+            }
+        )
+
+
 def test_worker_completes_a_queued_run(session_factory):
     run_id = create_queued_run(session_factory)
+    monitor = RecordingMonitor()
     worker = ExperimentWorker(
         session_factory,
         "worker-success",
         provider_factory=lambda _: object(),
         benchmark_runner=successful_runner,
+        monitor=monitor,
     )
 
     assert worker.run_once() == "completed"
+
+    assert len(monitor.calls) == 3
+    assert monitor.calls[0]["status"] == "busy"
+    assert monitor.calls[0]["current_run_id"] == run_id
+    assert monitor.calls[1]["status"] == "busy"
+    assert monitor.calls[1]["current_run_id"] == run_id
+    assert monitor.calls[1]["last_completed_at"] is not None
+    assert monitor.calls[1]["last_error"] is None
+    assert monitor.calls[2]["status"] == "idle"
+    assert monitor.calls[2]["current_run_id"] is None
+    assert "last_completed_at" not in monitor.calls[2]
+    assert "last_error" not in monitor.calls[2]
 
     run = read_run(session_factory, run_id)
     assert run is not None
@@ -119,6 +152,7 @@ def test_worker_returns_none_when_queue_is_empty(session_factory):
 
 def test_worker_retries_provider_errors(session_factory):
     run_id = create_queued_run(session_factory, max_attempts=2)
+    monitor = RecordingMonitor()
 
     def failing_runner(**kwargs: Any) -> dict[str, Any]:
         kwargs["progress_callback"](0, 15)
@@ -137,9 +171,16 @@ def test_worker_retries_provider_errors(session_factory):
         retry_max_seconds=0,
         provider_factory=lambda _: object(),
         benchmark_runner=failing_runner,
+        monitor=monitor,
     )
 
     assert worker.run_once() == "pending"
+
+    assert len(monitor.calls) == 2
+    assert monitor.calls[0]["status"] == "busy"
+    assert "last_completed_at" not in monitor.calls[0]
+    assert "last_error" not in monitor.calls[0]
+    assert monitor.calls[1]["status"] == "idle"
 
     run = read_run(session_factory, run_id)
     assert run is not None
@@ -152,6 +193,7 @@ def test_worker_retries_provider_errors(session_factory):
 
 def test_worker_fails_after_provider_retry_limit(session_factory):
     run_id = create_queued_run(session_factory, max_attempts=1)
+    monitor = RecordingMonitor()
 
     def failing_runner(**kwargs: Any) -> dict[str, Any]:
         kwargs["progress_callback"](0, 15)
@@ -168,9 +210,20 @@ def test_worker_fails_after_provider_retry_limit(session_factory):
         "worker-exhausted",
         provider_factory=lambda _: object(),
         benchmark_runner=failing_runner,
+        monitor=monitor,
     )
 
     assert worker.run_once() == "failed"
+
+    assert len(monitor.calls) == 3
+    assert monitor.calls[0]["status"] == "busy"
+    assert monitor.calls[1]["status"] == "busy"
+    assert monitor.calls[1]["current_run_id"] == run_id
+    assert monitor.calls[1]["last_error"] == "Provider errors exhausted."
+    assert "last_completed_at" not in monitor.calls[1]
+    assert monitor.calls[2]["status"] == "idle"
+    assert monitor.calls[2]["current_run_id"] is None
+    assert "last_error" not in monitor.calls[2]
 
     run = read_run(session_factory, run_id)
     assert run is not None
@@ -181,6 +234,7 @@ def test_worker_fails_after_provider_retry_limit(session_factory):
 
 def test_worker_records_unexpected_execution_failure(session_factory):
     run_id = create_queued_run(session_factory)
+    monitor = RecordingMonitor()
 
     def failing_runner(**kwargs: Any) -> dict[str, Any]:
         kwargs["progress_callback"](0, 15)
@@ -191,9 +245,22 @@ def test_worker_records_unexpected_execution_failure(session_factory):
         "worker-error",
         provider_factory=lambda _: object(),
         benchmark_runner=failing_runner,
+        monitor=monitor,
     )
 
     assert worker.run_once() == "failed"
+
+    assert len(monitor.calls) == 3
+    assert monitor.calls[0]["status"] == "busy"
+    assert monitor.calls[1]["status"] == "busy"
+    assert monitor.calls[1]["current_run_id"] == run_id
+    assert monitor.calls[1]["last_error"] == (
+        "RuntimeError: Experiment execution failed."
+    )
+    assert "Sensitive internal detail" not in str(monitor.calls)
+    assert monitor.calls[2]["status"] == "idle"
+    assert monitor.calls[2]["current_run_id"] is None
+    assert "last_error" not in monitor.calls[2]
 
     run = read_run(session_factory, run_id)
     assert run is not None

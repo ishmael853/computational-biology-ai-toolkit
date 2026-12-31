@@ -2,10 +2,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from bio_toolkit.persistence.models import Experiment, ExperimentRun
+from bio_toolkit.persistence.models import Experiment, ExperimentRun, WorkerInstance
+
+_UNSET = object()
 
 
 class ExperimentRepository:
@@ -13,6 +15,146 @@ class ExperimentRepository:
 
     def __init__(self, session: Session) -> None:
         self.session = session
+
+    def register_worker(
+        self,
+        instance_id: str,
+        worker_id: str,
+        now: datetime | None = None,
+    ) -> WorkerInstance:
+        """Register a worker process instance."""
+        if not isinstance(instance_id, str) or not instance_id.strip():
+            raise ValueError("instance_id must be a non-empty string.")
+        if len(instance_id) > 64:
+            raise ValueError("instance_id must not exceed 64 characters.")
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id must be a non-empty string.")
+        if len(worker_id) > 100:
+            raise ValueError("worker_id must not exceed 100 characters.")
+
+        registered_at = now or datetime.now(UTC)
+        if (
+            not isinstance(registered_at, datetime)
+            or registered_at.tzinfo is None
+            or registered_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+        if self.session.get(WorkerInstance, instance_id) is not None:
+            raise ValueError("instance_id is already registered.")
+
+        worker = WorkerInstance(
+            instance_id=instance_id,
+            worker_id=worker_id,
+            status="starting",
+            started_at=registered_at,
+            last_heartbeat_at=registered_at,
+        )
+        self.session.add(worker)
+        self.session.flush()
+        return worker
+
+    def update_worker_status(
+        self,
+        instance_id: str,
+        status: str,
+        current_run_id: UUID | None = None,
+        last_completed_at: datetime | None = None,
+        last_error: str | None | object = _UNSET,
+        now: datetime | None = None,
+    ) -> bool:
+        """Update worker lifecycle state without changing run leases."""
+        valid_statuses = {"starting", "idle", "busy", "stopping", "stopped"}
+        if not isinstance(status, str) or status not in valid_statuses:
+            raise ValueError("Unsupported worker status.")
+
+        updated_at = now or datetime.now(UTC)
+        if (
+            not isinstance(updated_at, datetime)
+            or updated_at.tzinfo is None
+            or updated_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+        if last_completed_at is not None and (
+            not isinstance(last_completed_at, datetime)
+            or last_completed_at.tzinfo is None
+            or last_completed_at.utcoffset() is None
+        ):
+            raise ValueError("last_completed_at must be timezone-aware.")
+        if (
+            last_error is not _UNSET
+            and last_error is not None
+            and not isinstance(last_error, str)
+        ):
+            raise ValueError("last_error must be a string or None.")
+
+        worker = self.session.get(WorkerInstance, instance_id)
+        if worker is None:
+            return False
+
+        worker.status = status
+        worker.current_run_id = current_run_id
+        worker.last_heartbeat_at = updated_at
+        if last_completed_at is not None:
+            worker.last_completed_at = last_completed_at
+        if last_error is None or isinstance(last_error, str):
+            worker.last_error = last_error
+        self.session.flush()
+        return True
+
+    def heartbeat_worker(
+        self,
+        instance_id: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Refresh only the worker process heartbeat timestamp."""
+        heartbeat_at = now or datetime.now(UTC)
+        if (
+            not isinstance(heartbeat_at, datetime)
+            or heartbeat_at.tzinfo is None
+            or heartbeat_at.utcoffset() is None
+        ):
+            raise ValueError("now must be a timezone-aware datetime.")
+
+        worker = self.session.get(WorkerInstance, instance_id)
+        if worker is None:
+            return False
+
+        worker.last_heartbeat_at = heartbeat_at
+        self.session.flush()
+        return True
+
+    def list_workers(
+        self,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[WorkerInstance]:
+        """List worker instances ordered by most recent heartbeat."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("limit must be a positive integer.")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer.")
+
+        statement = (
+            select(WorkerInstance)
+            .order_by(
+                WorkerInstance.last_heartbeat_at.desc(),
+                WorkerInstance.instance_id.asc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(self.session.scalars(statement).all())
+
+    def get_run_status_counts(self) -> dict[str, int]:
+        """Return run counts grouped by lifecycle status."""
+        statuses = ("pending", "running", "completed", "failed", "cancelled")
+        statement = select(ExperimentRun.status, func.count(ExperimentRun.id)).group_by(
+            ExperimentRun.status
+        )
+        counts = dict(self.session.execute(statement).all())
+        result = {status: int(counts.get(status, 0)) for status in statuses}
+        result["total"] = sum(result.values())
+        return result
 
     def create_experiment(
         self,

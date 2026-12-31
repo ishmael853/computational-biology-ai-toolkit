@@ -147,3 +147,40 @@ class User(Base):
         nullable=False,
     )
     experiments: Mapped[list[Experiment]] = relationship(back_populates="owner")
+
+
+class WorkerInstance(Base):
+    """Persisted lifecycle and heartbeat information for a worker process."""
+
+    __tablename__ = "worker_instances"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('starting', 'idle', 'busy', 'stopping', 'stopped')",
+            name="ck_worker_instances_status",
+        ),
+        Index("ix_worker_instances_worker_id", "worker_id"),
+        Index("ix_worker_instances_heartbeat", "last_heartbeat_at"),
+    )
+
+    instance_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    worker_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="starting", nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    last_heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    current_run_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    last_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )

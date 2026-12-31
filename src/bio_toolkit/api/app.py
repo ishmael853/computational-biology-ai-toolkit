@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
+from bio_toolkit.api.admin import router as admin_router
 from bio_toolkit.api.auth import router as auth_router
 from bio_toolkit.api.experiments import router as experiments_router
 from bio_toolkit.api.genomes import router as genomes_router
@@ -71,6 +72,7 @@ def create_app(
         return FileResponse(web_dir / "index.html")
 
     app.include_router(auth_router)
+    app.include_router(admin_router)
     app.include_router(experiments_router)
     app.include_router(genomes_router)
     app.include_router(proteins_router)

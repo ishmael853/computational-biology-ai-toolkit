@@ -858,3 +858,216 @@ def test_fail_claimed_run_finalizes_owned_run(session_factory):
         assert failed.worker_id is None
         assert failed.lease_expires_at is None
         assert failed.execution_metadata["failure_reason"] == "provider_unavailable"
+
+
+def test_registers_worker_instance(session_factory):
+    now = datetime(2026, 12, 31, 7, 0, tzinfo=UTC)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        worker = repository.register_worker("instance-a", "worker-a", now=now)
+
+        assert worker.instance_id == "instance-a"
+        assert worker.worker_id == "worker-a"
+        assert worker.status == "starting"
+        assert worker.started_at == now
+        assert worker.last_heartbeat_at == now
+        assert worker.current_run_id is None
+        assert worker.last_completed_at is None
+        assert worker.last_error is None
+
+        session.commit()
+
+        with pytest.raises(ValueError, match="already registered"):
+            repository.register_worker("instance-a", "worker-a", now=now)
+
+
+def test_updates_worker_lifecycle_state(session_factory):
+    now = datetime(2026, 12, 31, 7, 0, tzinfo=UTC)
+    completed_at = now + timedelta(minutes=5)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        worker = repository.register_worker("instance-b", "worker-b", now=now)
+
+        experiment = repository.create_experiment("Worker lifecycle")
+        run = repository.create_run(experiment.id, "gemini", "model-a")
+
+        assert repository.update_worker_status(
+            worker.instance_id,
+            "busy",
+            current_run_id=run.id,
+            now=completed_at,
+        )
+        assert worker.status == "busy"
+        assert worker.current_run_id == run.id
+        assert worker.last_heartbeat_at == completed_at
+
+        assert repository.update_worker_status(
+            worker.instance_id,
+            "idle",
+            last_completed_at=completed_at,
+            now=completed_at + timedelta(minutes=1),
+        )
+        assert worker.status == "idle"
+        assert worker.current_run_id is None
+        assert worker.last_completed_at == completed_at
+
+
+def test_worker_status_preserves_error_unless_explicitly_cleared(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        worker = repository.register_worker("instance-error", "worker-error")
+
+        repository.update_worker_status(
+            worker.instance_id,
+            "busy",
+            last_error="previous failure",
+        )
+        repository.update_worker_status(worker.instance_id, "idle")
+        assert worker.last_error == "previous failure"
+
+        repository.update_worker_status(
+            worker.instance_id,
+            "idle",
+            last_error=None,
+        )
+        assert worker.last_error is None
+
+
+def test_worker_heartbeat_changes_only_heartbeat_state(session_factory):
+    now = datetime(2026, 12, 31, 7, 0, tzinfo=UTC)
+    heartbeat_at = now + timedelta(seconds=30)
+    completed_at = now - timedelta(minutes=1)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        worker = repository.register_worker("instance-c", "worker-c", now=now)
+
+        experiment = repository.create_experiment("Worker heartbeat")
+        run = repository.create_run(experiment.id, "gemini", "model-a")
+
+        repository.update_worker_status(
+            worker.instance_id,
+            "busy",
+            current_run_id=run.id,
+            last_completed_at=completed_at,
+            last_error="previous transient error",
+            now=now,
+        )
+
+        assert repository.heartbeat_worker(worker.instance_id, now=heartbeat_at)
+        assert worker.last_heartbeat_at == heartbeat_at
+        assert worker.status == "busy"
+        assert worker.current_run_id == run.id
+        assert worker.last_completed_at == completed_at
+        assert worker.last_error == "previous transient error"
+
+
+def test_lists_workers_by_latest_heartbeat_with_pagination(session_factory):
+    now = datetime(2026, 12, 31, 7, 0, tzinfo=UTC)
+
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        repository.register_worker("instance-old", "worker-a", now=now)
+        repository.register_worker(
+            "instance-new",
+            "worker-b",
+            now=now + timedelta(minutes=2),
+        )
+        repository.register_worker(
+            "instance-middle",
+            "worker-c",
+            now=now + timedelta(minutes=1),
+        )
+
+        workers = repository.list_workers(limit=2)
+        assert [worker.instance_id for worker in workers] == [
+            "instance-new",
+            "instance-middle",
+        ]
+
+        remaining = repository.list_workers(limit=2, offset=2)
+        assert [worker.instance_id for worker in remaining] == ["instance-old"]
+
+
+def test_worker_repository_returns_false_for_missing_instance(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+
+        assert not repository.heartbeat_worker("missing-instance")
+        assert not repository.update_worker_status("missing-instance", "idle")
+        assert repository.list_workers() == []
+
+
+@pytest.mark.parametrize(
+    ("instance_id", "worker_id"),
+    [
+        ("", "worker-a"),
+        ("x" * 65, "worker-a"),
+        ("instance-a", ""),
+        ("instance-a", "x" * 101),
+    ],
+)
+def test_register_worker_rejects_invalid_identifiers(
+    session_factory,
+    instance_id,
+    worker_id,
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+
+        with pytest.raises(ValueError):
+            repository.register_worker(instance_id, worker_id)
+
+
+def test_worker_repository_rejects_invalid_status_and_naive_timestamps(
+    session_factory,
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        repository.register_worker("instance-d", "worker-d")
+
+        with pytest.raises(ValueError, match="Unsupported worker status"):
+            repository.update_worker_status("instance-d", "unknown")
+
+        with pytest.raises(ValueError, match="timezone-aware"):
+            repository.heartbeat_worker(
+                "instance-d",
+                now=datetime(2026, 12, 31),
+            )
+
+        with pytest.raises(ValueError, match="timezone-aware"):
+            repository.register_worker(
+                "instance-e",
+                "worker-e",
+                now=datetime(2026, 12, 31),
+            )
+
+
+@pytest.mark.parametrize("status", [None, "", "unknown", [], 123])
+def test_worker_status_rejects_non_string_and_unsupported_values(
+    session_factory,
+    status,
+):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        repository.register_worker("instance-invalid", "worker-invalid")
+
+        with pytest.raises(ValueError, match="Unsupported worker status"):
+            repository.update_worker_status("instance-invalid", status)
+
+
+def test_worker_status_preserves_and_explicitly_clears_last_error(session_factory):
+    with session_factory() as session:
+        repository = ExperimentRepository(session)
+        worker = repository.register_worker("instance-error", "worker-error")
+
+        repository.update_worker_status(
+            worker.instance_id, "busy", last_error="previous diagnostic"
+        )
+        repository.update_worker_status(worker.instance_id, "idle")
+        assert worker.last_error == "previous diagnostic"
+
+        repository.update_worker_status(worker.instance_id, "idle", last_error=None)
+        assert worker.last_error is None

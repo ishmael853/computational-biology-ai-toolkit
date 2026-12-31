@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
@@ -14,6 +15,7 @@ from bio_toolkit.config import settings
 from bio_toolkit.persistence.repository import ExperimentRepository
 from bio_toolkit.provider_factory import create_provider
 from bio_toolkit.provider_interface import AIProvider
+from bio_toolkit.worker_monitor import WorkerMonitor
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,7 @@ class ExperimentWorker:
         retry_max_seconds: int = 300,
         provider_factory: ProviderFactory | None = None,
         benchmark_runner: BenchmarkRunner | None = None,
+        monitor: WorkerMonitor | None = None,
     ) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id must be a non-empty string.")
@@ -72,8 +75,34 @@ class ExperimentWorker:
         self.retry_max_seconds = retry_max_seconds
         self.provider_factory = provider_factory or create_provider
         self.benchmark_runner = benchmark_runner or run_ai_benchmark
+        self.monitor = monitor
+
+    def _set_monitor_status(
+        self, status: str, current_run_id=None, **monitor_kwargs: Any
+    ) -> None:
+        if self.monitor is None:
+            return
+        try:
+            self.monitor.set_status(
+                status,
+                current_run_id=current_run_id,
+                **monitor_kwargs,
+            )
+        except Exception:
+            logger.exception(
+                "Worker %s could not update monitoring status to %s.",
+                self.worker_id,
+                status,
+            )
 
     def run_once(self) -> str | None:
+        """Track worker status around one execution attempt."""
+        try:
+            return self._run_once()
+        finally:
+            self._set_monitor_status("idle")
+
+    def _run_once(self) -> str | None:
         """Claim and execute one due run; return its resulting status."""
         with self.session_factory() as session:
             repository = ExperimentRepository(session)
@@ -95,6 +124,7 @@ class ExperimentWorker:
             dataset_version = run.dataset_version
             session.commit()
 
+        self._set_monitor_status("busy", current_run_id=run_id)
         started = perf_counter()
         metadata: dict[str, Any] = {
             "worker_id": self.worker_id,
@@ -198,6 +228,19 @@ class ExperimentWorker:
                         duration_seconds=perf_counter() - started,
                     )
                 session.commit()
+                if run.status == "completed":
+                    self._set_monitor_status(
+                        "busy",
+                        current_run_id=run_id,
+                        last_completed_at=datetime.now(UTC),
+                        last_error=None,
+                    )
+                elif run.status == "failed":
+                    self._set_monitor_status(
+                        "busy",
+                        current_run_id=run_id,
+                        last_error="Provider errors exhausted.",
+                    )
                 return run.status
 
         except _CancellationRequested:
@@ -269,4 +312,11 @@ class ExperimentWorker:
                         return run.status
                     return "lease_lost"
                 else:
+                    self._set_monitor_status(
+                        "busy",
+                        current_run_id=run_id,
+                        last_error=(
+                            f"{type(exc).__name__}: Experiment execution failed."
+                        ),
+                    )
                     return run.status
