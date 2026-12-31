@@ -46,8 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--model",
-        default=settings.ollama_model,
-        help="AI model name (default: configured Ollama model).",
+        default=None,
+        help="AI model name (default: configured model for the selected provider).",
     )
 
     parser.add_argument(
@@ -67,8 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--timeout",
         type=int,
-        default=settings.ollama_timeout,
-        help="Request timeout in seconds (default: configured timeout).",
+        default=None,
+        help="Request timeout in seconds (default: configured provider timeout).",
     )
 
     parser.add_argument(
@@ -649,6 +649,19 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         configure_logging(level=args.log_level)
+
+        if args.command in (None, "health"):
+            if args.provider == "gemini":
+                default_model = settings.gemini_model
+                default_timeout = settings.gemini_timeout
+            else:
+                default_model = settings.ollama_model
+                default_timeout = settings.ollama_timeout
+
+            if args.model is None:
+                args.model = default_model
+            if args.timeout is None:
+                args.timeout = default_timeout
 
         if args.command == "health":
             return _run_health_check(args)

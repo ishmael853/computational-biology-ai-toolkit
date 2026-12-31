@@ -7,12 +7,15 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 DEFAULT_AI_PROVIDER = "ollama"
-SUPPORTED_AI_PROVIDERS = {"ollama"}
+SUPPORTED_AI_PROVIDERS = {"ollama", "gemini"}
 
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_TIMEOUT = 120
 DEFAULT_OLLAMA_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_TIMEOUT = 120
 
 DEFAULT_MAFFT_TIMEOUT = 120
 DEFAULT_MAFFT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
@@ -33,6 +36,9 @@ class Settings:
     mafft_root: Path | None = None
     mafft_timeout: int = DEFAULT_MAFFT_TIMEOUT
     mafft_max_output_bytes: int = DEFAULT_MAFFT_MAX_OUTPUT_BYTES
+    gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_timeout: int = DEFAULT_GEMINI_TIMEOUT
+    gemini_api_key: str | None = None
 
 
 def load_settings(
@@ -53,6 +59,26 @@ def load_settings(
     if ai_provider not in SUPPORTED_AI_PROVIDERS:
         supported = ", ".join(sorted(SUPPORTED_AI_PROVIDERS))
         raise ValueError(f"AI_PROVIDER must be one of: {supported}.")
+
+    gemini_api_key = environ.get("GEMINI_API_KEY")
+    if gemini_api_key is not None:
+        gemini_api_key = gemini_api_key.strip()
+        if not gemini_api_key:
+            raise ValueError("GEMINI_API_KEY cannot be empty.")
+
+    gemini_model = environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
+    if not gemini_model:
+        raise ValueError("GEMINI_MODEL cannot be empty.")
+
+    gemini_timeout_value = environ.get(
+        "GEMINI_TIMEOUT", str(DEFAULT_GEMINI_TIMEOUT)
+    ).strip()
+    try:
+        gemini_timeout = int(gemini_timeout_value)
+    except ValueError as exc:
+        raise ValueError("GEMINI_TIMEOUT must be a positive integer.") from exc
+    if gemini_timeout <= 0:
+        raise ValueError("GEMINI_TIMEOUT must be a positive integer.")
 
     base_url = environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL).strip()
     model = environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL).strip()
@@ -96,8 +122,15 @@ def load_settings(
     if log_level not in VALID_LOG_LEVELS:
         raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL.")
 
-    if environment == "production" and "OLLAMA_BASE_URL" not in environ:
-        raise ValueError("OLLAMA_BASE_URL must be explicitly configured in production.")
+    if environment == "production":
+        if ai_provider == "ollama" and "OLLAMA_BASE_URL" not in environ:
+            raise ValueError(
+                "OLLAMA_BASE_URL must be explicitly configured in production."
+            )
+        if ai_provider == "gemini" and not gemini_api_key:
+            raise ValueError(
+                "GEMINI_API_KEY must be configured for Gemini in production."
+            )
     mafft_root_value = environ.get("MAFFT_ROOT", "").strip()
     mafft_timeout_value = environ.get(
         "MAFFT_TIMEOUT",
@@ -138,6 +171,9 @@ def load_settings(
         mafft_root=Path(mafft_root_value) if mafft_root_value else None,
         mafft_timeout=mafft_timeout,
         mafft_max_output_bytes=mafft_max_output_bytes,
+        gemini_model=gemini_model,
+        gemini_timeout=gemini_timeout,
+        gemini_api_key=gemini_api_key,
     )
 
 

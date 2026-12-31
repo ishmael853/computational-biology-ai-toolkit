@@ -51,10 +51,10 @@ def test_build_parser_defaults() -> None:
 
     assert args.command is None
     assert args.provider == "ollama"
-    assert args.model
+    assert args.model is None
     assert args.dataset is None
     assert args.output is None
-    assert args.timeout > 0
+    assert args.timeout is None
     assert args.prompt_version == "gc-content-v2"
 
 
@@ -181,6 +181,37 @@ def test_main_runs_benchmark_successfully(
     assert captured["timeout"] == 60
     assert "AI benchmark completed successfully." in output
     assert "Score:             80.0%" in output
+
+
+def test_main_uses_gemini_defaults_when_not_explicitly_overridden(
+    monkeypatch: pytest.MonkeyPatch,
+    sample_report: dict,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    provider = object()
+    captured: dict = {}
+
+    def fake_create_provider(provider_name: str) -> object:
+        captured["provider_name"] = provider_name
+        return provider
+
+    def fake_run_ai_benchmark(**kwargs: object) -> dict:
+        captured.update(kwargs)
+        return sample_report
+
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    monkeypatch.setattr(cli, "create_provider", fake_create_provider)
+    monkeypatch.setattr(cli, "run_ai_benchmark", fake_run_ai_benchmark)
+
+    result = cli.main(["--provider", "gemini"])
+
+    capsys.readouterr()
+
+    assert result == 0
+    assert captured["provider_name"] == "gemini"
+    assert captured["provider"] is provider
+    assert captured["model_name"] == cli.settings.gemini_model
+    assert captured["timeout"] == cli.settings.gemini_timeout
 
 
 def test_main_displays_report_output_path(
@@ -392,8 +423,8 @@ def test_build_parser_accepts_health_command() -> None:
 
     assert args.command == "health"
     assert args.provider == "ollama"
-    assert args.model
-    assert args.timeout > 0
+    assert args.model is None
+    assert args.timeout is None
 
 
 @pytest.mark.parametrize(

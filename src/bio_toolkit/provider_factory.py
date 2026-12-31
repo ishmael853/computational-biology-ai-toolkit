@@ -16,7 +16,15 @@ def create_provider(provider_name: str | None = None) -> AIProvider:
     selected_provider = selected_provider.strip().lower()
 
     if selected_provider == "ollama":
-        return OllamaAdapter(base_url=settings.ollama_base_url)
+        return OllamaAdapter(
+            base_url=settings.ollama_base_url,
+            max_response_bytes=settings.ollama_max_response_bytes,
+        )
+
+    if selected_provider == "gemini":
+        from bio_toolkit.gemini_adapter import create_gemini_adapter
+
+        return create_gemini_adapter()
 
     raise ValueError(f"Unsupported AI provider: {selected_provider}")
 
@@ -27,16 +35,21 @@ def check_provider_readiness(
 ) -> ProviderReadiness:
     """Check readiness of the configured AI provider without generating output."""
 
-    selected_model = model_name if model_name is not None else settings.ollama_model
-    selected_timeout = timeout if timeout is not None else settings.ollama_timeout
+    provider_name = settings.ai_provider
+
+    if provider_name == "gemini":
+        selected_model = model_name if model_name is not None else settings.gemini_model
+        selected_timeout = timeout if timeout is not None else settings.gemini_timeout
+    else:
+        selected_model = model_name if model_name is not None else settings.ollama_model
+        selected_timeout = timeout if timeout is not None else settings.ollama_timeout
 
     provider = create_provider()
 
     readiness_checker = getattr(provider, "check_readiness", None)
-
     if not callable(readiness_checker):
         raise NotImplementedError(
-            f"Provider '{settings.ai_provider}' does not support readiness checks."
+            f"Provider '{provider_name}' does not support readiness checks."
         )
 
     return readiness_checker(

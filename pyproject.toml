@@ -33,6 +33,10 @@ dev = [
     "pip-audit==2.10.1",
 ]
 
+gemini = [
+    "google-genai>=3.12,<4.0",
+]
+
 persistence = [
     "sqlalchemy>=2.0,<3.0",
     "alembic>=1.13,<2.0",

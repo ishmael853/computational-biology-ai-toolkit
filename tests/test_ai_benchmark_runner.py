@@ -72,6 +72,29 @@ class MetadataProvider(FakeProvider):
         )
 
 
+class GeminiMetadataProvider(FakeProvider):
+    """Provider returning Gemini-style token usage metadata."""
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        generated = super().generate(request)
+
+        return GenerationResponse(
+            provider="Gemini",
+            model_name=generated.model_name,
+            content=generated.content,
+            raw_response=generated.raw_response,
+            usage={
+                "prompt_token_count": 12,
+                "candidates_token_count": 8,
+                "total_token_count": 20,
+                "cached_content_token_count": 2,
+                "thoughts_token_count": 3,
+                "tool_use_prompt_token_count": 1,
+            },
+            finish_reason="STOP",
+        )
+
+
 class InvalidResponseProvider:
     """Provider that returns malformed structured output."""
 
@@ -297,6 +320,29 @@ def test_generic_runner_aggregates_provider_execution_metadata():
         "eval_count": 75,
     }
     assert execution["finish_reasons"] == {"stop": 15}
+
+
+def test_generic_runner_aggregates_gemini_usage_metadata():
+    report = run_ai_benchmark(
+        provider=GeminiMetadataProvider(),
+        model_name="gemini-test-model",
+        timeout=45,
+    )
+
+    execution = report["execution"]
+
+    assert execution["successful_generations"] == 15
+    assert execution["observed_providers"] == ["Gemini"]
+    assert execution["observed_models"] == ["gemini-test-model"]
+    assert execution["usage_totals"] == {
+        "prompt_token_count": 180,
+        "candidates_token_count": 120,
+        "total_token_count": 300,
+        "cached_content_token_count": 30,
+        "thoughts_token_count": 45,
+        "tool_use_prompt_token_count": 15,
+    }
+    assert execution["finish_reasons"] == {"STOP": 15}
 
 
 def test_generic_runner_records_partial_generation_success():

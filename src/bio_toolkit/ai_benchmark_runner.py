@@ -22,7 +22,16 @@ DEFAULT_BENCHMARK_SEED = 42
 MAX_RAW_RESPONSE_CHARS = 4096
 SUPPORTED_PROMPT_VERSIONS = ("gc-content-v2", "gc-content-v3", "gc-content-v4")
 SAFE_PROVIDER_ERROR_MESSAGE = "Provider request failed."
-USAGE_METRICS = ("prompt_eval_count", "eval_count")
+USAGE_METRICS = (
+    "prompt_eval_count",
+    "eval_count",
+    "prompt_token_count",
+    "candidates_token_count",
+    "total_token_count",
+    "cached_content_token_count",
+    "thoughts_token_count",
+    "tool_use_prompt_token_count",
+)
 
 GC_CONTRIBUTION_TABLE = """
 A=0, T=0, G=1, C=1,
