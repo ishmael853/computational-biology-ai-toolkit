@@ -1,5 +1,6 @@
 import pytest
 
+from bio_toolkit.gemini_adapter import GeminiAdapter
 from bio_toolkit.ollama_adapter import OllamaAdapter
 from bio_toolkit.provider_factory import create_provider
 
@@ -7,7 +8,7 @@ from bio_toolkit.provider_factory import create_provider
 def test_create_provider_uses_configured_provider() -> None:
     provider = create_provider()
 
-    assert isinstance(provider, OllamaAdapter)
+    assert isinstance(provider, GeminiAdapter)
 
 
 def test_create_provider_accepts_ollama_name() -> None:

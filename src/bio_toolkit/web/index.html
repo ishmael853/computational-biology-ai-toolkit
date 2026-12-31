@@ -167,10 +167,13 @@
                             <h3>Submit evaluation run</h3>
                             <form id="run-form">
                                 <label for="run-provider">Provider</label>
-                                <input id="run-provider" name="provider" value="ollama" required>
+                                <select id="run-provider" name="provider" required>
+                                    <option value="gemini" selected>Google Gemini</option>
+                                    <option value="ollama">Ollama (local)</option>
+                                </select>
 
                                 <label for="run-model">Model name</label>
-                                <input id="run-model" name="model_name" value="qwen2.5:1.5b" required>
+                                <input id="run-model" name="model_name" value="gemini-3.5-flash-lite" required>
 
                                 <label for="run-max-attempts">Maximum attempts</label>
                                 <input id="run-max-attempts" name="max_attempts"

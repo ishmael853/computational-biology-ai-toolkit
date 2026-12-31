@@ -50,7 +50,7 @@ def test_build_parser_defaults() -> None:
     args = cli.build_parser().parse_args([])
 
     assert args.command is None
-    assert args.provider == "ollama"
+    assert args.provider == "gemini"
     assert args.model is None
     assert args.dataset is None
     assert args.output is None
@@ -422,7 +422,7 @@ def test_build_parser_accepts_health_command() -> None:
     args = cli.build_parser().parse_args(["health"])
 
     assert args.command == "health"
-    assert args.provider == "ollama"
+    assert args.provider == "gemini"
     assert args.model is None
     assert args.timeout is None
 

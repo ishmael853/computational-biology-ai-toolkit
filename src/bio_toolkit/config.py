@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
-DEFAULT_AI_PROVIDER = "ollama"
+DEFAULT_AI_PROVIDER = "gemini"
 SUPPORTED_AI_PROVIDERS = {"ollama", "gemini"}
 
 DEFAULT_OLLAMA_URL = "http://localhost:11434"

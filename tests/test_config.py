@@ -87,13 +87,14 @@ def test_load_settings_rejects_invalid_max_response_bytes(limit):
 
 def test_load_settings_requires_explicit_ollama_url_in_production():
     with pytest.raises(ValueError, match="explicitly configured"):
-        load_settings(environ={"APP_ENV": "production"})
+        load_settings(environ={"APP_ENV": "production", "AI_PROVIDER": "ollama"})
 
 
 def test_load_settings_accepts_production_configuration():
     settings = load_settings(
         environ={
             "APP_ENV": "production",
+            "AI_PROVIDER": "ollama",
             "OLLAMA_BASE_URL": "https://ollama.example.com",
         }
     )

@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from bio_toolkit import worker as worker_module
 from bio_toolkit.persistence.config import load_database_settings
 from bio_toolkit.persistence.database import (
     create_database_engine,
@@ -20,13 +22,13 @@ def session_factory():
     engine.dispose()
 
 
-def create_queued_run(session_factory, max_attempts: int = 3):
+def create_queued_run(session_factory, max_attempts: int = 3, provider: str = "ollama"):
     with session_factory() as session:
         repository = ExperimentRepository(session)
         experiment = repository.create_experiment("Worker test")
         run = repository.create_run(
             experiment.id,
-            "ollama",
+            provider,
             "test-model",
             max_attempts=max_attempts,
         )
@@ -71,6 +73,37 @@ def test_worker_completes_a_queued_run(session_factory):
     assert run.worker_id is None
     assert run.lease_expires_at is None
     assert run.execution_metadata["worker_id"] == "worker-success"
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected_timeout"),
+    [("gemini", 37), ("ollama", 23)],
+)
+def test_worker_uses_provider_specific_timeout(
+    session_factory, monkeypatch, provider, expected_timeout
+):
+    run_id = create_queued_run(session_factory, provider=provider)
+    monkeypatch.setattr(
+        worker_module,
+        "settings",
+        SimpleNamespace(gemini_timeout=37, ollama_timeout=23),
+    )
+    captured = {}
+
+    def capturing_runner(**kwargs):
+        captured["timeout"] = kwargs["timeout"]
+        return successful_runner(**kwargs)
+
+    worker = ExperimentWorker(
+        session_factory,
+        f"worker-{provider}-timeout",
+        provider_factory=lambda _: object(),
+        benchmark_runner=capturing_runner,
+    )
+
+    assert worker.run_once() == "completed"
+    assert captured["timeout"] == expected_timeout
+    assert read_run(session_factory, run_id).status == "completed"
 
 
 def test_worker_returns_none_when_queue_is_empty(session_factory):

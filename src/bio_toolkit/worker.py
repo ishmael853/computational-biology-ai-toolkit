@@ -146,7 +146,11 @@ class ExperimentWorker:
             report = self.benchmark_runner(
                 provider=provider,
                 model_name=model_name,
-                timeout=settings.ollama_timeout,
+                timeout=(
+                    settings.gemini_timeout
+                    if provider_name == "gemini"
+                    else settings.ollama_timeout
+                ),
                 prompt_version=prompt_version,
                 progress_callback=renew_lease,
             )

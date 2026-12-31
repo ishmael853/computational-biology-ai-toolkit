@@ -688,6 +688,22 @@ async function loadRuns() {
     }
 }
 
+const PROVIDER_DEFAULT_MODELS = Object.freeze({
+    gemini: "gemini-3.5-flash-lite",
+    ollama: "qwen2.5:1.5b",
+});
+
+function updateRunModelDefault() {
+    const modelInput = $("#run-model");
+    const currentModel = modelInput.value.trim();
+    const knownDefaults = Object.values(PROVIDER_DEFAULT_MODELS);
+    const selectedProvider = $("#run-provider").value;
+
+    if (!currentModel || knownDefaults.includes(currentModel)) {
+        modelInput.value = PROVIDER_DEFAULT_MODELS[selectedProvider] || "";
+    }
+}
+
 async function submitRun(event) {
     event.preventDefault();
     const experiment = state.selectedExperiment;
@@ -1652,6 +1668,7 @@ $("#back-to-experiments").addEventListener("click", () => {
 });
 
 $("#run-form").addEventListener("submit", submitRun);
+$("#run-provider").addEventListener("change", updateRunModelDefault);
 $("#refresh-runs-button").addEventListener("click", loadRuns);
 $("#refresh-comparison-button").addEventListener("click", loadComparison);
 $("#export-comparison-button").addEventListener("click", exportComparisonReport);
