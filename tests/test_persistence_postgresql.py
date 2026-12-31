@@ -354,6 +354,7 @@ def test_postgresql_failed_migration_rolls_back_and_can_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from alembic.operations import Operations
+    from alembic.script import ScriptDirectory
 
     base_url = make_url(POSTGRESQL_URL)
     schema = f"migration_recovery_{uuid4().hex}"
@@ -425,7 +426,9 @@ def test_postgresql_failed_migration_rolls_back_and_can_retry(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
 
-        assert revision == "c4e91a7d2b60"
+        assert (
+            revision == ScriptDirectory.from_config(alembic_config).get_current_head()
+        )
 
     finally:
         if isolated_engine is not None:
