@@ -1622,6 +1622,18 @@ $("#login-form").addEventListener("submit", (event) => {
     authenticate();
 });
 
+$("#password-visibility-toggle").addEventListener("click", () => {
+    const passwordInput = $("#password");
+    const toggle = $("#password-visibility-toggle");
+    const isVisible = passwordInput.type === "text";
+
+    passwordInput.type = isVisible ? "password" : "text";
+    toggle.setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
+    toggle.setAttribute("aria-pressed", String(!isVisible));
+    toggle.querySelector(".password-eye-icon").hidden = !isVisible;
+    toggle.querySelector(".password-eye-off-icon").hidden = isVisible;
+});
+
 $("#logout-button").addEventListener("click", logout);
 $("#create-experiment-button").addEventListener("click", createExperiment);
 $("#experiment-form").addEventListener("submit", saveExperiment);

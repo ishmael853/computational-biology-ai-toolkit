@@ -914,3 +914,45 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1px; }
 .genome-alignment-pair details p {
     margin: 0.5rem 0;
 }
+
+
+/* Login password visibility toggle */
+#login-form .password-input-wrap {
+    position: relative;
+    width: 100%;
+}
+
+#login-form .password-input-wrap input {
+    padding-right: 48px;
+}
+
+.password-visibility-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 6px;
+    color: #748096;
+    background: transparent;
+}
+
+.password-visibility-toggle:hover {
+    color: var(--blue);
+    background: #f1f4fa;
+}
+
+.password-visibility-toggle:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+.password-visibility-toggle svg {
+    width: 20px;
+    height: 20px;
+}
