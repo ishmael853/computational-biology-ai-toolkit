@@ -1630,8 +1630,9 @@ $("#password-visibility-toggle").addEventListener("click", () => {
     passwordInput.type = isVisible ? "password" : "text";
     toggle.setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
     toggle.setAttribute("aria-pressed", String(!isVisible));
-    toggle.querySelector(".password-eye-icon").hidden = !isVisible;
-    toggle.querySelector(".password-eye-off-icon").hidden = isVisible;
+    // SVG elements have no `hidden` property, so set the attribute itself.
+    toggle.querySelector(".password-eye-icon").toggleAttribute("hidden", !isVisible);
+    toggle.querySelector(".password-eye-off-icon").toggleAttribute("hidden", isVisible);
 });
 
 $("#logout-button").addEventListener("click", logout);
